@@ -491,8 +491,12 @@ export function LessonEditorForm({
     }
 
     setMessage("");
-    const ok = await autosave.flush();
-    if (ok) router.refresh();
+    const ok = await autosave.saveNow();
+    if (ok) {
+      setMessage("Lesson saved.");
+      setTimeout(() => setMessage((m) => (m === "Lesson saved." ? "" : m)), 3000);
+      router.refresh();
+    }
   }
 
   function selectPage(id: string | null) {
@@ -712,7 +716,7 @@ export function LessonEditorForm({
                                 onClick={() =>
                                   moveBlock(block.id, "up")
                                 }
-                                disabled={block.position === 0}
+                                disabled={index === 0}
                                 className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-30"
                                 title="Move up"
                               >
@@ -724,15 +728,7 @@ export function LessonEditorForm({
                                 onClick={() =>
                                   moveBlock(block.id, "down")
                                 }
-                                disabled={
-                                  block.position ===
-                                  blocks
-                                    .filter(
-                                      (item) =>
-                                        item.page_id === selectedPageId
-                                    )
-                                    .length - 1
-                                }
+                                disabled={index === selectedPageBlocks.length - 1}
 
                                 className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-30"
                                 title="Move down"

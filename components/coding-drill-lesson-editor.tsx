@@ -63,8 +63,12 @@ export function CodingDrillLessonEditor({
       return;
     }
     setMessage("");
-    const ok = await autosave.flush();
-    if (ok) router.refresh();
+    const ok = await autosave.saveNow();
+    if (ok) {
+      setMessage("Drill saved.");
+      setTimeout(() => setMessage((m) => (m === "Drill saved." ? "" : m)), 3000);
+      router.refresh();
+    }
   }
   return (
     <div className="space-y-6" onBlur={() => void autosave.flush()}>

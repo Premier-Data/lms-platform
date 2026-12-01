@@ -56,7 +56,7 @@ export function useAutosave<T>({
     lastSaved.current !== null &&
     jsonRef.current !== lastSaved.current;
 
-  const run = useCallback((): Promise<boolean> => {
+  const run = useCallback((force = false): Promise<boolean> => {
     if (inflight.current) {
       pending.current = true;
       return inflight.current;
@@ -64,10 +64,12 @@ export function useAutosave<T>({
     clearTimer();
     const p = (async () => {
       let ok = true;
+      let forceNext = force;
       try {
         do {
           pending.current = false;
-          if (!isDirty()) break;
+          if (!forceNext && !isDirty()) break;
+          forceNext = false;
           const snapshot = dataRef.current;
           const snapshotJson = jsonRef.current;
           const reason = canSaveRef.current?.(snapshot) ?? null;
@@ -155,6 +157,8 @@ export function useAutosave<T>({
   }, [run]);
 
   const flush = useCallback(() => run(), [run]);
+  /** Manual save: writes even when nothing changed since the last save. */
+  const saveNow = useCallback(() => run(true), [run]);
 
   const discard = useCallback(() => {
     discarded.current = true;
@@ -167,6 +171,7 @@ export function useAutosave<T>({
     status: enabled ? status : ("idle" as AutosaveStatusValue),
     errorMessage,
     flush,
+    saveNow,
     discard,
     dirty: status === "unsaved" || status === "error",
   };

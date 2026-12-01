@@ -919,7 +919,7 @@ function QuestionForm({
           />
           <button
             type="button"
-            onClick={() => void flush()}
+            onClick={() => void autosave.saveNow()}
             disabled={autosave.status === "saving"}
             className="inline-flex items-center gap-2 rounded-xl bg-pd-red px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pd-red-hover disabled:opacity-50"
           >
