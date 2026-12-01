@@ -62,6 +62,9 @@ export function useAutosave<T>({
       return inflight.current;
     }
     clearTimer();
+    // The body can finish synchronously (nothing to save), so track that and
+    // never leave a settled promise in `inflight`, which would block all saves.
+    let done = false;
     const p = (async () => {
       let ok = true;
       let forceNext = force;
@@ -101,11 +104,12 @@ export function useAutosave<T>({
           setStatus(isDirty() ? "unsaved" : "saved");
         }
       } finally {
+        done = true;
         inflight.current = null;
       }
       return ok;
     })();
-    inflight.current = p;
+    if (!done) inflight.current = p;
     return p;
   }, []);
 
