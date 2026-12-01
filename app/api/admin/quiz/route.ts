@@ -196,34 +196,89 @@ export async function POST(request: Request) {
     questionId = newQ.id;
   }
 
-  // Replace options: delete existing, insert new set
+  // Sync options by id. Options that already exist are updated in place so
+  // learners' recorded answers (quiz_answers.selected_option_id) keep pointing
+  // at them; only options removed in the editor are deleted.
   if (Array.isArray(options)) {
-    await admin.from("quiz_options").delete().eq("question_id", questionId);
+    type OptionInput = {
+      id?: string;
+      content: string;
+      is_correct: boolean;
+      image_url?: string | null;
+    };
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    if (options.length > 0) {
-      const rows = options.map(
-        (
-          opt: {
-            content: string;
-            is_correct: boolean;
-            image_url?: string | null;
-          },
-          idx: number
-        ) => ({
-          question_id: questionId,
-          position: idx,
-          content: opt.content ?? "",
-          is_correct: opt.is_correct ?? false,
-          image_url: opt.image_url || null,
-        })
-      );
+    const { data: existing } = await admin
+      .from("quiz_options")
+      .select("id")
+      .eq("question_id", questionId);
+    const existingIds = new Set((existing ?? []).map((o) => o.id as string));
 
-      const { error: optErr } = await admin
+    // Client-made ids are only trusted when they are valid and not already
+    // used by another question's option.
+    const candidateIds = (options as OptionInput[])
+      .map((o) => o.id)
+      .filter((v): v is string => !!v && UUID.test(v) && !existingIds.has(v));
+    const takenElsewhere = new Set<string>();
+    if (candidateIds.length > 0) {
+      const { data: taken } = await admin
         .from("quiz_options")
-        .insert(rows);
+        .select("id")
+        .in("id", candidateIds);
+      (taken ?? []).forEach((o) => takenElsewhere.add(o.id as string));
+    }
 
-      if (optErr) {
-        return NextResponse.json({ error: optErr.message }, { status: 500 });
+    const withId: Record<string, unknown>[] = [];
+    const withoutId: Record<string, unknown>[] = [];
+    (options as OptionInput[]).forEach((opt, idx) => {
+      const row = {
+        question_id: questionId,
+        position: idx,
+        content: opt.content ?? "",
+        is_correct: opt.is_correct ?? false,
+        image_url: opt.image_url || null,
+      };
+      const usable =
+        !!opt.id &&
+        UUID.test(opt.id) &&
+        (existingIds.has(opt.id) || !takenElsewhere.has(opt.id));
+      if (usable) withId.push({ id: opt.id, ...row });
+      else withoutId.push(row);
+    });
+
+    const keepIds: string[] = [];
+    if (withId.length > 0) {
+      const { data: saved, error: upErr } = await admin
+        .from("quiz_options")
+        .upsert(withId, { onConflict: "id" })
+        .select("id");
+      if (upErr) {
+        return NextResponse.json({ error: upErr.message }, { status: 500 });
+      }
+      (saved ?? []).forEach((o) => keepIds.push(o.id as string));
+    }
+    if (withoutId.length > 0) {
+      const { data: inserted, error: insErr } = await admin
+        .from("quiz_options")
+        .insert(withoutId)
+        .select("id");
+      if (insErr) {
+        return NextResponse.json({ error: insErr.message }, { status: 500 });
+      }
+      (inserted ?? []).forEach((o) => keepIds.push(o.id as string));
+    }
+
+    // Remove options that are no longer in the editor (after the writes above,
+    // so a failure never leaves the question without options).
+    const stale = [...existingIds].filter((id) => !keepIds.includes(id));
+    if (stale.length > 0) {
+      const { error: delErr } = await admin
+        .from("quiz_options")
+        .delete()
+        .eq("question_id", questionId)
+        .in("id", stale);
+      if (delErr) {
+        return NextResponse.json({ error: delErr.message }, { status: 500 });
       }
     }
   }

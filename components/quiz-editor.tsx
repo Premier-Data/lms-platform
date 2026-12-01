@@ -217,6 +217,7 @@ export function QuizEditor({ lessonId, lessonTitle }: QuizEditorProps) {
           points: question.points,
           explanation: question.explanation,
           options: question.quiz_options.map((o) => ({
+            id: o.id,
             content: o.content,
             is_correct: o.is_correct,
             image_url: o.image_url ?? null,
@@ -575,6 +576,7 @@ function QuestionForm({
       quiz_options: [
         ...q.quiz_options,
         {
+          id: crypto.randomUUID(),
           content: "",
           // For short answers every listed option is an accepted answer.
           is_correct: q.question_type === "short_answer",
@@ -920,7 +922,6 @@ function QuestionForm({
           <button
             type="button"
             onClick={() => void autosave.saveNow()}
-            disabled={autosave.status === "saving"}
             className="inline-flex items-center gap-2 rounded-xl bg-pd-red px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pd-red-hover disabled:opacity-50"
           >
             {autosave.status === "saving" && (

@@ -264,7 +264,6 @@ export function EditCourseDetails({
               <button
                 type="button"
                 onClick={closeModal}
-                disabled={autosave.status === "saving"}
                 className="inline-flex items-center gap-2 rounded-xl bg-pd-red px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pd-red-hover disabled:opacity-50"
               >
                 {autosave.status === "saving" && (

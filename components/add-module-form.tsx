@@ -38,9 +38,18 @@ export function AddModuleForm({
 
     const supabase = createClient();
 
+    // Append after the last module (new rows default to position 0)
+    const { data: last } = await supabase
+      .from("modules")
+      .select("position")
+      .eq("course_id", courseId)
+      .order("position", { ascending: false })
+      .limit(1)
+      .maybeSingle();
     const { error: insertError } = await supabase
       .from("modules")
       .insert({
+        position: last ? last.position + 1 : 0,
         course_id: courseId,
         title: title.trim(),
         description: description.trim() || null,

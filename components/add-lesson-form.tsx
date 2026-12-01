@@ -101,9 +101,18 @@ export function AddLessonForm({
 
     const supabase = createClient();
 
+    // Append after the last lesson (new rows default to position 0)
+    const { data: last } = await supabase
+      .from("lessons")
+      .select("position")
+      .eq("module_id", moduleId)
+      .order("position", { ascending: false })
+      .limit(1)
+      .maybeSingle();
     const { error: insertError } = await supabase
       .from("lessons")
       .insert({
+        position: last ? last.position + 1 : 0,
         module_id: moduleId,
         title: title.trim(),
         lesson_type: lessonType,
