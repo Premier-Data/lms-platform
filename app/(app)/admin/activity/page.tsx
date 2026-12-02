@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Activity, ArrowDown, ArrowUp, ArrowUpDown, Loader2, Search, RefreshCw } from "lucide-react";
 import { formatDuration, type PresenceStatus } from "@/lib/activity";
 import { StatusBadge } from "@/components/activity-status";
+import ActivityPathTables from "@/components/activity-path-tables";
 
 type DirUser = {
   id: string;
@@ -324,6 +325,7 @@ export default function ActivityPage() {
           </div>
         )}
       </div>
+      <ActivityPathTables users={users} />
     </div>
   );
 }
