@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Activity, Loader2, Search, RefreshCw } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, ArrowUpDown, Loader2, Search, RefreshCw } from "lucide-react";
 import { formatDuration, type PresenceStatus } from "@/lib/activity";
 import { StatusBadge } from "@/components/activity-status";
 
@@ -51,6 +51,19 @@ function rangeFor(key: RangeKey, from: string, to: string) {
 
 const STATUS_ORDER: Record<PresenceStatus, number> = { active: 0, idle: 1, offline: 2 };
 
+type SortKey = "learner" | "status" | "course" | "first" | "last" | "time" | "actions";
+type SortDir = "asc" | "desc";
+// Direction applied on the first click of each header.
+const FIRST_DIR: Record<SortKey, SortDir> = {
+  learner: "asc",
+  status: "asc",
+  course: "asc",
+  first: "asc",
+  last: "desc",
+  time: "desc",
+  actions: "desc",
+};
+
 export default function ActivityPage() {
   const [users, setUsers] = useState<DirUser[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -62,6 +75,12 @@ export default function ActivityPage() {
   const [search, setSearch] = useState("");
   const [showAdmins, setShowAdmins] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | "online">("all");
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
+
+  const toggleSort = (key: SortKey) =>
+    setSort((s) =>
+      s?.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: FIRST_DIR[key] }
+    );
 
   const r = useMemo(() => rangeFor(range, from, to), [range, from, to]);
 
@@ -117,14 +136,44 @@ export default function ActivityPage() {
           } as Row),
       }))
       .filter((x) => statusFilter === "all" || x.a.status !== "offline")
-      .sort(
-        (x, y) =>
+      .sort((x, y) => {
+        const byDefault = () =>
           STATUS_ORDER[x.a.status] - STATUS_ORDER[y.a.status] ||
           y.a.worked_ms - x.a.worked_ms ||
           (y.a.event_count ?? 0) - (x.a.event_count ?? 0) ||
-          (x.user.full_name || x.user.email).localeCompare(y.user.full_name || y.user.email)
-      );
-  }, [users, rows, search, showAdmins, statusFilter]);
+          (x.user.full_name || x.user.email).localeCompare(y.user.full_name || y.user.email);
+        if (!sort) return byDefault();
+        const val = (z: typeof x): string | number | null => {
+          switch (sort.key) {
+            case "learner":
+              return (z.user.full_name || z.user.email).toLowerCase();
+            case "status":
+              return STATUS_ORDER[z.a.status];
+            case "course":
+              return z.a.status !== "offline" ? z.a.current_course ?? "Dashboard / other pages" : null;
+            case "first":
+              return z.a.first_active ? Date.parse(z.a.first_active) : null;
+            case "last":
+              return z.a.last_active ? Date.parse(z.a.last_active) : null;
+            case "time":
+              return z.a.worked_ms || null;
+            case "actions":
+              return z.a.event_count || null;
+          }
+        };
+        const xv = val(x);
+        const yv = val(y);
+        // Rows with no value always sort last, whichever direction is chosen.
+        if (xv === null && yv !== null) return 1;
+        if (yv === null && xv !== null) return -1;
+        let c = 0;
+        if (xv !== null && yv !== null) {
+          c = typeof xv === "string" ? xv.localeCompare(yv as string) : xv - (yv as number);
+          if (sort.dir === "desc") c = -c;
+        }
+        return c || byDefault();
+      });
+  }, [users, rows, search, showAdmins, statusFilter, sort]);
 
   const online = table.filter((x) => x.a.status !== "offline").length;
   const activeNow = table.filter((x) => x.a.status === "active").length;
@@ -220,13 +269,13 @@ export default function ActivityPage() {
             <table className="w-full whitespace-nowrap text-left text-sm">
               <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-slate-700">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Learner</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Currently in</th>
-                  <th className="px-4 py-3 font-semibold">First active</th>
-                  <th className="px-4 py-3 font-semibold">Last active</th>
-                  <th className="px-4 py-3 text-right font-semibold">Active time</th>
-                  <th className="px-4 py-3 text-right font-semibold" title="Quiz attempts, drills, completions, messages, sign-ins…">Actions</th>
+                  <SortTh label="Learner" k="learner" sort={sort} onSort={toggleSort} />
+                  <SortTh label="Status" k="status" sort={sort} onSort={toggleSort} />
+                  <SortTh label="Currently in" k="course" sort={sort} onSort={toggleSort} />
+                  <SortTh label="First active" k="first" sort={sort} onSort={toggleSort} />
+                  <SortTh label="Last active" k="last" sort={sort} onSort={toggleSort} />
+                  <SortTh label="Active time" k="time" sort={sort} onSort={toggleSort} right />
+                  <SortTh label="Actions" k="actions" sort={sort} onSort={toggleSort} right title="Quiz attempts, drills, completions, messages, sign-ins…" />
                   <th className="px-4 py-3" />
                 </tr>
               </thead>
@@ -276,6 +325,41 @@ export default function ActivityPage() {
         )}
       </div>
     </div>
+  );
+}
+
+function SortTh({
+  label,
+  k,
+  sort,
+  onSort,
+  right,
+  title,
+}: {
+  label: string;
+  k: SortKey;
+  sort: { key: SortKey; dir: SortDir } | null;
+  onSort: (k: SortKey) => void;
+  right?: boolean;
+  title?: string;
+}) {
+  const on = sort?.key === k;
+  const Icon = !on ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <th
+      className={`px-4 py-3 font-semibold ${right ? "text-right" : ""}`}
+      aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(k)}
+        title={title ?? `Sort by ${label}`}
+        className={`inline-flex items-center gap-1 font-semibold hover:text-pd-red ${on ? "text-pd-red" : ""}`}
+      >
+        {label}
+        <Icon size={13} className={on ? "" : "text-slate-400"} />
+      </button>
+    </th>
   );
 }
 
