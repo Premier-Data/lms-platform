@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 
 type DirUser = { id: string; email: string; full_name: string; role: string; status: string };
 type Cell = { status: string; completed_at: string | null };
@@ -29,6 +29,7 @@ export default function ActivityPathTables({ users }: { users: DirUser[] }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [edit, setEdit] = useState<{ courseId: string; userId: string; date: string } | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -51,7 +52,9 @@ export default function ActivityPathTables({ users }: { users: DirUser[] }) {
     if (!edit) return;
     setSaving(true);
     setEditError("");
-    const completed_at = clear ? null : new Date(`${edit.date}T12:00:00`).toISOString();
+    // Noon local, but never later than now so today's date is not rejected as "in the future" before noon.
+    const noon = new Date(`${edit.date}T12:00:00`);
+    const completed_at = clear ? null : new Date(Math.min(noon.getTime(), Date.now())).toISOString();
     const res = await fetch("/api/admin/activity/paths", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -71,13 +74,27 @@ export default function ActivityPathTables({ users }: { users: DirUser[] }) {
     <section className="mt-10">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-xl font-bold text-slate-900">Learning path progress</h2>
-        <button
-          onClick={load}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
-        >
-          <RefreshCw size={14} />
-          Refresh
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setOpen(new Set(paths.map((p) => p.id)))}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+          >
+            Expand all
+          </button>
+          <button
+            onClick={() => setOpen(new Set())}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+          >
+            Collapse all
+          </button>
+          <button
+            onClick={load}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+          >
+            <RefreshCw size={14} />
+            Refresh
+          </button>
+        </div>
       </div>
       <p className="mb-4 text-sm text-slate-500">
         Course completion dates for everyone allocated each path (all time). Click a cell to set or change a date.
@@ -96,17 +113,31 @@ export default function ActivityPathTables({ users }: { users: DirUser[] }) {
               .map((l) => byId.get(l.user_id))
               .filter((u): u is DirUser => !!u && u.status !== "archived" && u.role === "learner")
               .sort((a, b) => nameOf(a).toLowerCase().localeCompare(nameOf(b).toLowerCase()));
+            const isOpen = open.has(p.id);
             return (
               <div key={p.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() =>
+                    setOpen((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(p.id)) next.delete(p.id);
+                      else next.add(p.id);
+                      return next;
+                    })
+                  }
+                  className={`flex w-full items-center gap-2 bg-slate-50 px-4 py-3 text-left hover:bg-slate-100 ${isOpen ? "border-b border-slate-200" : ""}`}
+                >
+                  {isOpen ? <ChevronDown size={16} className="text-slate-500" /> : <ChevronRight size={16} className="text-slate-500" />}
                   <h3 className="font-semibold text-slate-900">
                     {p.title}{" "}
                     <span className="text-sm font-normal text-slate-500">
                       ({learners.length} learner{learners.length === 1 ? "" : "s"})
                     </span>
                   </h3>
-                </div>
-                {p.courses.length === 0 ? (
+                </button>
+                {!isOpen ? null : p.courses.length === 0 ? (
                   <p className="px-4 py-6 text-sm text-slate-400">No courses in this path.</p>
                 ) : learners.length === 0 ? (
                   <p className="px-4 py-6 text-sm text-slate-400">No learners allocated.</p>

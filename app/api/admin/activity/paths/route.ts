@@ -131,7 +131,8 @@ export async function PATCH(request: Request) {
   if (completedAt !== null) {
     const ms = typeof completedAt === "string" ? Date.parse(completedAt) : NaN;
     if (Number.isNaN(ms)) return NextResponse.json({ error: "Invalid completed_at" }, { status: 400 });
-    if (ms > Date.now()) return NextResponse.json({ error: "Date can't be in the future" }, { status: 400 });
+    // 5 min tolerance for clock skew between browser and server.
+    if (ms > Date.now() + 5 * 60 * 1000) return NextResponse.json({ error: "Date can't be in the future" }, { status: 400 });
     when = new Date(ms).toISOString();
   }
   const admin = createAdminClient();
