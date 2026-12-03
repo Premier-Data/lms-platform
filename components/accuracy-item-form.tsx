@@ -1,0 +1,184 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Loader2, Save } from "lucide-react";
+
+type Kind = "specific_stats" | "golden_accuracy" | "practice";
+type Category = { id: string; name: string };
+type Round = { id: string; name: string; categories: Category[] };
+
+export type ItemFormValues = {
+  id?: string;
+  kind: Kind;
+  title: string;
+  round_id: string | null;
+  category_id: string | null;
+  video_url: string | null;
+};
+
+const KIND_OPTIONS: { value: Kind; label: string }[] = [
+  { value: "specific_stats", label: "Specific stat check" },
+  { value: "golden_accuracy", label: "Golden game" },
+  { value: "practice", label: "Practice game" },
+];
+
+const inputCls =
+  "w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-900 outline-none focus:border-pd-red";
+const labelCls = "mb-1.5 block text-sm font-medium text-slate-700";
+
+export function AccuracyItemForm({ item }: { item?: ItemFormValues }) {
+  const router = useRouter();
+  const [kind, setKind] = useState<Kind>(item?.kind ?? "specific_stats");
+  const [title, setTitle] = useState(item?.title ?? "");
+  const [roundId, setRoundId] = useState(item?.round_id ?? "");
+  const [categoryId, setCategoryId] = useState(item?.category_id ?? "");
+  const [videoUrl, setVideoUrl] = useState(item?.video_url ?? "");
+  const [rounds, setRounds] = useState<Round[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/accuracy/rounds")
+      .then((r) => r.json())
+      .then((d) => {
+        if (active) setRounds((d.rounds as Round[]) ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const categories = rounds.find((r) => r.id === roundId)?.categories ?? [];
+  const specific = kind === "specific_stats";
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setSaved(false);
+    setError("");
+    const res = await fetch("/api/admin/accuracy/items", {
+      method: item?.id ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: item?.id,
+        kind,
+        title,
+        round_id: specific ? roundId || null : null,
+        category_id: specific ? categoryId || null : null,
+        video_url: videoUrl || null,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSaving(false);
+    if (!res.ok) {
+      setError((data.error as string) ?? "Could not save the item");
+      return;
+    }
+    if (item?.id) {
+      setSaved(true);
+      router.refresh();
+    } else {
+      router.push(`/admin/accuracy/${(data.item as { id: string }).id}`);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-5">
+      <div>
+        <label className={labelCls}>Title</label>
+        <input
+          className={inputCls}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. Round 1 Scoring"
+          required
+        />
+      </div>
+      <div>
+        <label className={labelCls}>Type</label>
+        <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+          {KIND_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {specific && (
+        <div className="grid gap-5 md:grid-cols-2">
+          <div>
+            <label className={labelCls}>Round</label>
+            <select
+              className={inputCls}
+              value={roundId}
+              onChange={(e) => {
+                setRoundId(e.target.value);
+                setCategoryId("");
+              }}
+              required
+            >
+              <option value="">Select a round</option>
+              {rounds.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelCls}>Category</label>
+            <select
+              className={inputCls}
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              required
+            >
+              <option value="">Select a category</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {rounds.length === 0 && (
+            <p className="text-sm text-slate-500 md:col-span-2">
+              No rounds yet. Add them under{" "}
+              <Link href="/admin/accuracy/structure" className="font-medium text-pd-red hover:underline">
+                Rounds and categories
+              </Link>
+              .
+            </p>
+          )}
+        </div>
+      )}
+      <div>
+        <label className={labelCls}>Game video URL</label>
+        <input
+          className={inputCls}
+          type="url"
+          value={videoUrl}
+          onChange={(e) => setVideoUrl(e.target.value)}
+          placeholder="https://video.premierdata.com.au/..."
+        />
+      </div>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <div className="flex items-center gap-3">
+        <button
+          type="submit"
+          disabled={saving || !title.trim()}
+          className="inline-flex items-center gap-2 rounded-xl bg-pd-red px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pd-red-hover disabled:opacity-50"
+        >
+          {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+          {item?.id ? "Save changes" : "Create item"}
+        </button>
+        {saved && <span className="text-sm text-green-700">Saved</span>}
+      </div>
+    </form>
+  );
+}

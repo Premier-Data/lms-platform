@@ -16,6 +16,8 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDuration, readPageTime, readTimeSpent } from "@/lib/time-tracking";
 import { LearnerActivityPanel } from "@/components/learner-activity-panel";
+import { AccuracySignoffButtons } from "@/components/accuracy-signoff-buttons";
+import { KIND_LABEL, loadEvaluations, loadPathSteps, pct, stepLabel } from "@/lib/accuracy/admin-data";
 
 export const dynamic = "force-dynamic";
 
@@ -162,6 +164,13 @@ export default async function LearnerProfilePage({ params }: { params: Promise<{
           ({ in_progress: 0, not_started: 1, completed: 2 }[y.status] ?? 3) || y.seconds - x.seconds
     );
 
+  // Accuracy steps in the learner's paths (empty when no path has any).
+  const accSteps = await loadPathSteps(
+    admin,
+    (pathRows ?? []).map((p) => p.path_id as string)
+  );
+  const accEvals = await loadEvaluations(admin, accSteps, [id]);
+
   const totalSeconds = courses.reduce((n, c) => n + c.seconds, 0);
   const done = courses.filter((c) => c.status === "completed").length;
   const allQuiz = [...quiz.values()];
@@ -286,6 +295,67 @@ export default async function LearnerProfilePage({ params }: { params: Promise<{
           )}
         </div>
       </section>
+
+      {/* Accuracy steps */}
+      {accSteps.length > 0 && (
+        <section className="mb-10" id="accuracy">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">Accuracy</h2>
+              <p className="text-sm text-slate-500">
+                Supervisor-graded accuracy steps in this learner&apos;s learning paths. The
+                current score is the latest attempt.
+              </p>
+            </div>
+            <Link
+              href={`/admin/accuracy/grade?user=${id}`}
+              className="text-sm font-medium text-pd-red hover:underline"
+            >
+              Grade a step
+            </Link>
+          </div>
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-4 py-2">Step</th>
+                  <th className="px-4 py-2">Type</th>
+                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2">Current score</th>
+                  <th className="px-4 py-2">Attempts</th>
+                  <th className="px-4 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {accSteps.map((s) => {
+                  const ev = accEvals.get(`${s.id}:${id}`);
+                  return (
+                    <tr key={s.id}>
+                      <td className="px-4 py-2 font-medium text-slate-900">{stepLabel(s)}</td>
+                      <td className="px-4 py-2 text-slate-500">{KIND_LABEL[s.kind]}</td>
+                      <td className="px-4 py-2">
+                        {ev?.complete ? "Completed" : "Not started"}
+                        {ev?.signedOff ? " (signed off)" : ""}
+                      </td>
+                      <td className="px-4 py-2 font-semibold tabular-nums">
+                        {ev?.current ? pct(ev.current.accuracy) : "—"}
+                      </td>
+                      <td className="px-4 py-2 tabular-nums">{ev?.attempts ?? 0}</td>
+                      <td className="px-4 py-2 text-right">
+                        <AccuracySignoffButtons
+                          stepId={s.id}
+                          userId={id}
+                          signedOff={ev?.signedOff ?? false}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Daily activity */}
       <section id="activity">

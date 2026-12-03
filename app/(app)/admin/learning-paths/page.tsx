@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { NotifyModal } from "@/components/notify-modal";
 import {
@@ -15,7 +16,18 @@ import {
   Check,
   Route,
   Bell,
+  Target,
+  Star,
+  Gamepad2,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
+import {
+  buildListItems,
+  summarizeSteps,
+  type ListStepInput,
+  type ListStepKind,
+} from "@/lib/accuracy/list-items";
+import { toEntries, type PathEntry } from "@/lib/accuracy/path-assembly";
 
 type Course = { id: string; title: string; status: string };
 type PathCourse = {
@@ -30,13 +42,44 @@ type Path = {
   title: string;
   description: string | null;
   courses: PathCourse[];
+  accuracy_steps?: ListStepInput[];
   assignment_count: number;
   created_at: string;
 };
 type User = { id: string; email: string; full_name: string };
+type LibraryItem = {
+  id: string;
+  kind: ListStepKind;
+  title: string;
+  hasMaster: boolean;
+};
+type RemovedGraded = { item_id: string; title: string; results: number };
+
+
+const STEP_STYLE: Record<
+  ListStepKind,
+  { icon: typeof Target; chip: string; badge: string }
+> = {
+  specific_stats: {
+    icon: Target,
+    chip: "bg-blue-50 text-blue-800 ring-blue-200",
+    badge: "bg-blue-600",
+  },
+  golden_accuracy: {
+    icon: Star,
+    chip: "bg-amber-50 text-amber-800 ring-amber-200",
+    badge: "bg-amber-500",
+  },
+  practice: {
+    icon: Gamepad2,
+    chip: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+    badge: "bg-emerald-600",
+  },
+};
 
 export default function LearningPathsPage() {
   const supabase = createClient();
+  const ta = useTranslations("accuracySteps");
 
   const [paths, setPaths] = useState<Path[]>([]);
   const [allCourses, setAllCourses] = useState<Course[]>([]);
@@ -48,7 +91,10 @@ export default function LearningPathsPage() {
   const [editPath, setEditPath] = useState<Path | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
-  const [editCourseIds, setEditCourseIds] = useState<string[]>([]);
+  const [editEntries, setEditEntries] = useState<PathEntry[]>([]);
+  const [libraryItems, setLibraryItems] = useState<LibraryItem[]>([]);
+  const [removedGraded, setRemovedGraded] = useState<RemovedGraded[] | null>(null);
+  const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
 
   // Assign modal
@@ -83,13 +129,14 @@ export default function LearningPathsPage() {
   async function loadData() {
     setLoading(true);
 
-    const [pathsRes, coursesRes, usersRes] = await Promise.all([
+    const [pathsRes, coursesRes, usersRes, itemsRes] = await Promise.all([
       fetch("/api/admin/learning-paths"),
       supabase
         .from("courses")
         .select("id, title, status")
         .order("title", { ascending: true }),
       fetch("/api/admin/users"),
+      fetch("/api/admin/accuracy/items"),
     ]);
 
     if (pathsRes.ok) {
@@ -98,6 +145,11 @@ export default function LearningPathsPage() {
     }
 
     setAllCourses(coursesRes.data ?? []);
+
+    if (itemsRes.ok) {
+      const d = await itemsRes.json();
+      setLibraryItems(d.items ?? []);
+    }
 
     if (usersRes.ok) {
       const d = await usersRes.json();
@@ -111,7 +163,9 @@ export default function LearningPathsPage() {
     setEditPath(null);
     setEditTitle("");
     setEditDescription("");
-    setEditCourseIds([]);
+    setEditEntries([]);
+    setRemovedGraded(null);
+    setSaveError("");
     setShowEditor(true);
   }
 
@@ -119,21 +173,33 @@ export default function LearningPathsPage() {
     setEditPath(path);
     setEditTitle(path.title);
     setEditDescription(path.description ?? "");
-    setEditCourseIds(
-      path.courses.map((pc) => pc.course_id)
+    setEditEntries(
+      toEntries(
+        path.courses.map((pc) => ({
+          course_id: pc.course_id,
+          position: pc.position,
+        })),
+        (path.accuracy_steps ?? []).filter(
+          (s): s is ListStepInput & { item_id: string } => Boolean(s.item_id)
+        )
+      )
     );
+    setRemovedGraded(null);
+    setSaveError("");
     setShowEditor(true);
   }
 
-  async function handleSave() {
+  async function handleSave(confirmRemoveResults = false) {
     if (!editTitle.trim()) return;
     setSaving(true);
+    setSaveError("");
 
     const body = {
       id: editPath?.id,
       title: editTitle.trim(),
       description: editDescription.trim() || null,
-      course_ids: editCourseIds,
+      entries: editEntries,
+      ...(confirmRemoveResults ? { confirm_remove_results: true } : {}),
     };
 
     const res = await fetch("/api/admin/learning-paths", {
@@ -146,7 +212,14 @@ export default function LearningPathsPage() {
     if (res.ok) {
       setShowEditor(false);
       loadData();
+      return;
     }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409 && Array.isArray(data.steps)) {
+      setRemovedGraded(data.steps as RemovedGraded[]);
+      return;
+    }
+    setSaveError((data.error as string) ?? "Could not save the learning path");
   }
 
   async function handleDelete() {
@@ -225,21 +298,35 @@ export default function LearningPathsPage() {
     }
   }
 
-  function toggleCourse(courseId: string) {
-    setEditCourseIds((prev) =>
-      prev.includes(courseId)
-        ? prev.filter((id) => id !== courseId)
-        : [...prev, courseId]
-    );
+  function entryKey(entry: PathEntry): string {
+    return entry.type === "course"
+      ? `course:${entry.course_id}`
+      : `item:${entry.item_id}`;
   }
 
-  function moveCourse(idx: number, direction: "up" | "down") {
-    const arr = [...editCourseIds];
+  function addEntry(entry: PathEntry) {
+    setRemovedGraded(null);
+    setEditEntries((prev) => [...prev, entry]);
+  }
+
+  function removeEntry(idx: number) {
+    setRemovedGraded(null);
+    setEditEntries((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function moveEntry(idx: number, direction: "up" | "down") {
+    setRemovedGraded(null);
+    const arr = [...editEntries];
     const newIdx = direction === "up" ? idx - 1 : idx + 1;
     if (newIdx < 0 || newIdx >= arr.length) return;
     [arr[idx], arr[newIdx]] = [arr[newIdx], arr[idx]];
-    setEditCourseIds(arr);
+    setEditEntries(arr);
   }
+
+  // Library items not yet in the path being edited.
+  const availableItems = libraryItems.filter(
+    (i) => !editEntries.some((e) => e.type === "accuracy" && e.item_id === i.id)
+  );
 
   const filteredUsers = users.filter(
     (u) =>
@@ -299,6 +386,16 @@ export default function LearningPathsPage() {
                 : pc.courses;
               return c?.title ?? "Unknown";
             });
+            const steps = path.accuracy_steps ?? [];
+            const listItems = buildListItems(
+              path.courses.map((pc, i) => ({
+                course_id: pc.course_id,
+                position: pc.position,
+                course: courseNames[i],
+              })),
+              steps
+            );
+            const summary = summarizeSteps(steps);
 
             return (
               <div
@@ -316,18 +413,66 @@ export default function LearningPathsPage() {
                       </p>
                     )}
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {courseNames.map((name, i) => (
-                        <span
-                          key={i}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
-                        >
-                          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-pd-red text-[10px] font-bold text-white">
-                            {i + 1}
+                      {listItems.map((it) => {
+                        if (it.type === "course") {
+                          return (
+                            <span
+                              key={it.key}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
+                            >
+                              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-pd-red text-[10px] font-bold text-white">
+                                {it.n}
+                              </span>
+                              {it.course}
+                            </span>
+                          );
+                        }
+                        const s = it.step;
+                        const style = STEP_STYLE[s.kind];
+                        const Icon = style.icon;
+                        const where = [
+                          s.round_name,
+                          s.category_name,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                        return (
+                          <span
+                            key={it.key}
+                            title={[ta(s.kind), where].filter(Boolean).join(" · ")}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${style.chip}`}
+                          >
+                            <span
+                              className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold text-white ${style.badge}`}
+                            >
+                              {it.n}
+                            </span>
+                            <Icon size={12} />
+                            {s.title}
+                            {s.has_master === false && (
+                              <span
+                                title={ta("noMasterTip")}
+                                className="rounded bg-white/70 px-1 text-[10px] font-semibold uppercase text-slate-500"
+                              >
+                                {ta("noMaster")}
+                              </span>
+                            )}
                           </span>
-                          {name}
-                        </span>
-                      ))}
+                        );
+                      })}
                     </div>
+                    {summary.total > 0 && (
+                      <p className="mt-2 text-xs text-slate-500">
+                        {ta("listSummary", { count: summary.total })} (
+                        {summary.byKind
+                          .map(
+                            (k) =>
+                              `${k.count} ${ta(k.kind).toLowerCase()}`
+                          )
+                          .join(", ")}
+                        )
+                      </p>
+                    )}
                     <button
                       type="button"
                       onClick={() => openAssignedList(path)}
@@ -424,28 +569,58 @@ export default function LearningPathsPage() {
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-3">
-                  Courses (in order)
+                  {ta("pathItemsHeading")}
                 </label>
 
-                {/* Selected courses with reorder */}
-                {editCourseIds.length > 0 && (
+                {/* Ordered path: courses and accuracy items picked from the library */}
+                {editEntries.length > 0 && (
                   <div className="mb-4 space-y-2">
-                    {editCourseIds.map((cid, idx) => {
-                      const course = allCourses.find((c) => c.id === cid);
+                    {editEntries.map((entry, idx) => {
+                      const key = entryKey(entry);
+                      const course =
+                        entry.type === "course"
+                          ? allCourses.find((c) => c.id === entry.course_id)
+                          : null;
+                      const item =
+                        entry.type === "accuracy"
+                          ? libraryItems.find((i) => i.id === entry.item_id)
+                          : null;
+                      const style = item ? STEP_STYLE[item.kind] : null;
+                      const Icon = style?.icon;
                       return (
                         <div
-                          key={cid}
+                          key={key}
                           className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"
                         >
-                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-pd-red text-[11px] font-bold text-white">
+                          <span
+                            className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold text-white ${
+                              style ? style.badge : "bg-pd-red"
+                            }`}
+                          >
                             {idx + 1}
                           </span>
+                          {Icon && <Icon size={14} className="text-slate-500" />}
                           <span className="flex-1 text-sm font-medium text-slate-900">
-                            {course?.title ?? "Unknown"}
+                            {entry.type === "course"
+                              ? (course?.title ?? "Unknown")
+                              : (item?.title ?? "Unknown item")}
+                            {item && (
+                              <span className="ml-2 text-xs font-normal text-slate-500">
+                                {ta(item.kind)}
+                              </span>
+                            )}
+                            {item && !item.hasMaster && (
+                              <span
+                                title={ta("noMasterTip")}
+                                className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+                              >
+                                {ta("noMaster")}
+                              </span>
+                            )}
                           </span>
                           <button
                             type="button"
-                            onClick={() => moveCourse(idx, "up")}
+                            onClick={() => moveEntry(idx, "up")}
                             disabled={idx === 0}
                             className="rounded p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
                           >
@@ -453,15 +628,15 @@ export default function LearningPathsPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => moveCourse(idx, "down")}
-                            disabled={idx === editCourseIds.length - 1}
+                            onClick={() => moveEntry(idx, "down")}
+                            disabled={idx === editEntries.length - 1}
                             className="rounded p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
                           >
                             ▼
                           </button>
                           <button
                             type="button"
-                            onClick={() => toggleCourse(cid)}
+                            onClick={() => removeEntry(idx)}
                             className="rounded p-1 text-slate-400 hover:text-red-500"
                           >
                             <X size={14} />
@@ -473,14 +648,22 @@ export default function LearningPathsPage() {
                 )}
 
                 {/* Available courses to add */}
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  {ta("addCourses")}
+                </p>
                 <div className="space-y-1.5">
                   {allCourses
-                    .filter((c) => !editCourseIds.includes(c.id))
+                    .filter(
+                      (c) =>
+                        !editEntries.some(
+                          (e) => e.type === "course" && e.course_id === c.id
+                        )
+                    )
                     .map((c) => (
                       <button
                         key={c.id}
                         type="button"
-                        onClick={() => toggleCourse(c.id)}
+                        onClick={() => addEntry({ type: "course", course_id: c.id })}
                         className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-600 transition hover:bg-slate-50"
                       >
                         <Plus size={15} className="text-slate-400" />
@@ -491,10 +674,74 @@ export default function LearningPathsPage() {
                       </button>
                     ))}
                 </div>
+
+                {/* Available accuracy items (library) to add */}
+                <div className="mb-1.5 mt-4 flex items-center justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    {ta("addAccuracyItems")}
+                  </p>
+                  <Link
+                    href="/admin/accuracy"
+                    className="text-xs font-medium text-pd-red hover:underline"
+                  >
+                    {ta("manageItems")}
+                  </Link>
+                </div>
+                <div className="space-y-1.5">
+                  {availableItems.length === 0 ? (
+                    <p className="px-3 py-2 text-sm text-slate-400">
+                      {ta("noAccuracyItems")}
+                    </p>
+                  ) : (
+                    availableItems.map((i) => {
+                      const Icon = STEP_STYLE[i.kind].icon;
+                      return (
+                        <button
+                          key={i.id}
+                          type="button"
+                          onClick={() => addEntry({ type: "accuracy", item_id: i.id })}
+                          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-600 transition hover:bg-slate-50"
+                        >
+                          <Plus size={15} className="text-slate-400" />
+                          <Icon size={14} className="text-slate-500" />
+                          {i.title}
+                          <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                            {ta(i.kind)}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {removedGraded && (
+                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    <p className="font-medium">{ta("removeGradedTitle")}</p>
+                    <ul className="mt-2 list-disc pl-5">
+                      {removedGraded.map((g) => (
+                        <li key={g.item_id}>
+                          {ta("removeGradedItem", { title: g.title, count: g.results })}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-2">{ta("removeGradedWarn")}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleSave(true)}
+                      disabled={saving}
+                      className="mt-3 rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {ta("confirmRemoveSave")}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 border-t border-slate-200 p-6">
+            <div className="flex items-center justify-end gap-3 border-t border-slate-200 p-6">
+              {saveError && (
+                <p className="mr-auto text-sm text-red-600">{saveError}</p>
+              )}
               <button
                 onClick={() => setShowEditor(false)}
                 className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -502,7 +749,7 @@ export default function LearningPathsPage() {
                 Cancel
               </button>
               <button
-                onClick={handleSave}
+                onClick={() => handleSave()}
                 disabled={saving || !editTitle.trim()}
                 className="inline-flex items-center gap-2 rounded-xl bg-pd-red px-5 py-2.5 text-sm font-semibold text-white hover:bg-pd-red-hover disabled:opacity-50"
               >

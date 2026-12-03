@@ -27,7 +27,8 @@
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
     "translations": "Translations",
-    "activity": "Activity"
+    "activity": "Activity",
+    "accuracy": "Accuracy"
   },
   "header": {
     "welcomeBack": "Welcome back"
@@ -94,7 +95,9 @@
     "additional": "Additional Courses",
     "additionalHint": "Individually assigned courses.",
     "emptyTitle": "No courses assigned yet",
-    "emptyHint": "When courses are allocated to you, they will appear here."
+    "emptyHint": "When courses are allocated to you, they will appear here.",
+    "pathProgressItems": "{done} of {total} steps complete",
+    "lockedStepHint": "Complete the previous step to unlock"
   },
   "account": {
     "title": "Account",
@@ -273,5 +276,42 @@
     "start": "Start now",
     "later": "Later",
     "close": "Close"
+  },
+  "accuracySteps": {
+    "specific_stats": "Specific stats",
+    "golden_accuracy": "Golden accuracy",
+    "practice": "Practice game",
+    "round": "Round",
+    "category": "Category",
+    "completed": "Completed",
+    "notStarted": "Not started",
+    "signedOff": "Signed off by your supervisor",
+    "currentScore": "Current score",
+    "attempts": "{count, plural, one {# attempt} other {# attempts}}",
+    "noScoreYet": "Your supervisor will grade this step.",
+    "breakdown": "Breakdown",
+    "exact": "Exact",
+    "masterEvents": "Events checked",
+    "wrongStat": "Wrong stat",
+    "wrongPlayer": "Wrong player",
+    "wrongTeam": "Wrong team",
+    "missed": "Missed",
+    "extra": "Extra",
+    "categoryColumn": "Category",
+    "accuracyColumn": "Accuracy",
+    "watchGame": "Game video",
+    "locked": "Locked",
+    "noMaster": "no master",
+    "noMasterTip": "No master JSON uploaded yet",
+    "listSummary": "{count, plural, one {# accuracy step} other {# accuracy steps}}",
+    "pathItemsHeading": "Path items (in order)",
+    "addCourses": "Courses",
+    "addAccuracyItems": "Accuracy items",
+    "manageItems": "Manage items",
+    "noAccuracyItems": "No accuracy items to add. Create them in the Accuracy Builder.",
+    "removeGradedTitle": "These accuracy items have graded results",
+    "removeGradedItem": "{title}: {count, plural, one {# graded result} other {# graded results}}",
+    "removeGradedWarn": "Saving removes them from the path and permanently deletes those results.",
+    "confirmRemoveSave": "Remove and delete results"
   }
 }

@@ -19,6 +19,7 @@ import {
   X,
   MessageSquare,
   HardDrive,
+  Target,
   Image as ImageIcon,
 } from "lucide-react";
 
@@ -59,6 +60,11 @@ const adminNavigation = [
     name: "learningPaths",
     href: "/admin/learning-paths",
     icon: Route,
+  },
+  {
+    name: "accuracy",
+    href: "/admin/accuracy",
+    icon: Target,
   },
   {
     name: "gallery",

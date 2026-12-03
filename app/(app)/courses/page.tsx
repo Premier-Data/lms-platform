@@ -3,6 +3,11 @@ import { getTranslations, getLocale } from "next-intl/server";
 import { fetchCourseTitleMap, tx } from "@/lib/translations";
 import { createClient } from "@/lib/supabase/server";
 import { BookOpen, Calendar, Lock, CheckCircle2, Route } from "lucide-react";
+import { evaluateLearnerPath } from "@/lib/accuracy/learner-paths";
+import {
+  AccuracyStepRow,
+  type StepResultView,
+} from "@/components/accuracy-step-row";
 
 type CourseInfo = {
   id: string;
@@ -118,6 +123,85 @@ export default async function CoursesPage() {
           .in("id", pathCourseIds)
       : { data: [] };
 
+  // Accuracy steps in the assigned paths, with this learner's own results and
+  // sign-offs. All reads go through RLS (own rows only); the master and learner
+  // JSON tables are not touched. If the tables do not exist yet the queries
+  // return no data and paths render as before.
+  const { data: accStepsRaw } =
+    pathIds.length > 0
+      ? await supabase
+          .from("path_accuracy_steps")
+          .select(
+            "id, path_id, item_id, after_course_position, seq, pass_mark, accuracy_items ( kind, title, video_url, round_id, category_id )"
+          )
+          .in("path_id", pathIds)
+      : { data: [] };
+  // Each step points at a library item; flatten the item fields onto the step.
+  // The step id (not the item id) stays the key for results and sign-offs.
+  const accSteps = (accStepsRaw ?? []).flatMap((s) => {
+    const item = Array.isArray(s.accuracy_items)
+      ? s.accuracy_items[0]
+      : s.accuracy_items;
+    if (!item) return [];
+    return [
+      {
+        id: s.id as string,
+        path_id: s.path_id as string,
+        kind: item.kind as string,
+        title: item.title as string,
+        video_url: (item.video_url as string | null) ?? null,
+        round_id: (item.round_id as string | null) ?? null,
+        category_id: (item.category_id as string | null) ?? null,
+        after_course_position: s.after_course_position as number,
+        seq: s.seq as number,
+        pass_mark: (s.pass_mark as number | null) ?? null,
+      },
+    ];
+  });
+  const accStepIds = (accSteps ?? []).map((s) => s.id as string);
+  const accRoundIds = [
+    ...new Set((accSteps ?? []).map((s) => s.round_id).filter(Boolean)),
+  ] as string[];
+  const accCategoryIds = [
+    ...new Set((accSteps ?? []).map((s) => s.category_id).filter(Boolean)),
+  ] as string[];
+  const [
+    { data: accRounds },
+    { data: accCategories },
+    { data: accResults },
+    { data: accProgress },
+  ] = accStepIds.length > 0
+    ? await Promise.all([
+        accRoundIds.length > 0
+          ? supabase.from("accuracy_rounds").select("id, name").in("id", accRoundIds)
+          : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+        accCategoryIds.length > 0
+          ? supabase
+              .from("accuracy_stat_categories")
+              .select("id, name")
+              .in("id", accCategoryIds)
+          : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+        supabase
+          .from("accuracy_results")
+          .select(
+            "id, step_id, created_at, accuracy, master_total, exact, wrong_stat, wrong_player, wrong_team, missed, extra, category_breakdown"
+          )
+          .eq("user_id", user?.id ?? "")
+          .in("step_id", accStepIds),
+        supabase
+          .from("path_step_progress")
+          .select("step_id, signed_off_at, cleared_at")
+          .eq("user_id", user?.id ?? "")
+          .in("step_id", accStepIds),
+      ])
+    : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
+  const accRoundName = new Map(
+    (accRounds ?? []).map((r) => [r.id as string, r.name as string])
+  );
+  const accCategoryName = new Map(
+    (accCategories ?? []).map((c) => [c.id as string, c.name as string])
+  );
+
   const courseDetailsMap = new Map<string, CourseInfo>();
   for (const c of pathCourseDetails ?? []) {
     courseDetailsMap.set(c.id, c as unknown as CourseInfo);
@@ -180,12 +264,40 @@ export default async function CoursesPage() {
               .filter((pc) => pc.path_id === path.id)
               .sort((a, b) => a.position - b.position);
 
-            const completedCount = orderedCourses.filter((pc) => {
-              const assignment = assignmentByCourse.get(pc.course_id);
-              return assignment?.status === "completed";
-            }).length;
-
-            return (
+            // Accuracy steps for this path, evaluated for this learner only.
+            // The shared helper applies the lock rule used on every page.
+            const stepsForPath = (accSteps ?? []).filter((s) => s.path_id === path.id);
+            const state = evaluateLearnerPath({
+              courses: orderedCourses.map((pc) => ({
+                course_id: pc.course_id,
+                position: pc.position,
+                status: assignmentByCourse.get(pc.course_id)?.status,
+              })),
+              steps: stepsForPath.map((s) => ({
+                id: s.id as string,
+                after_course_position: s.after_course_position as number,
+                seq: s.seq as number,
+                pass_mark: s.pass_mark as number | null,
+              })),
+              results: (accResults ?? []).map((r) => ({
+                id: r.id as string,
+                step_id: r.step_id as string,
+                created_at: r.created_at as string,
+                accuracy: r.accuracy as number,
+              })),
+              progress: (accProgress ?? []).map((p) => ({
+                step_id: p.step_id as string,
+                signed_off_at: (p.signed_off_at as string | null) ?? null,
+                cleared_at: (p.cleared_at as string | null) ?? null,
+              })),
+            });
+            const pathSteps = stepsForPath.map((s) => ({
+              step: s,
+              ev: state.evaluations.get(s.id as string)!,
+            }));
+            const items = state.items;
+            const completedCount = state.courseDone + state.stepDone;
+            const totalCount = state.courseTotal + state.stepTotal;            return (
               <section key={path.id}>
                 <div className="mb-4 flex items-center gap-3">
                   <div className="rounded-lg bg-pd-red/10 p-2 text-pd-red">
@@ -196,9 +308,9 @@ export default async function CoursesPage() {
                       {path.title}
                     </h2>
                     <p className="text-sm text-slate-500">
-                      {t("pathProgress", {
+                      {t(pathSteps.length > 0 ? "pathProgressItems" : "pathProgress", {
                         done: completedCount,
-                        total: orderedCourses.length,
+                        total: totalCount,
                       })}
                     </p>
                   </div>
@@ -210,16 +322,52 @@ export default async function CoursesPage() {
                     className="h-full rounded-full bg-pd-red transition-all"
                     style={{
                       width: `${
-                        orderedCourses.length > 0
-                          ? (completedCount / orderedCourses.length) * 100
-                          : 0
+                        totalCount > 0 ? (completedCount / totalCount) * 100 : 0
                       }%`,
                     }}
                   />
                 </div>
 
                 <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                  {orderedCourses.map((pc, idx) => {
+                  {items.map((item, itemIdx) => {
+                    if (item.type === "step") {
+                      const found = pathSteps.find(
+                        ({ step }) => step.id === item.step_id
+                      );
+                      if (!found) return null;
+                      const { step, ev } = found;
+                      const current = ev.current
+                        ? (accResults ?? []).find((r) => r.id === ev.current!.id)
+                        : null;
+                      return (
+                        <AccuracyStepRow
+                          key={item.key}
+                          step={{
+                            id: step.id as string,
+                            kind: step.kind as "specific_stats" | "golden_accuracy" | "practice",
+                            title: step.title as string,
+                            video_url: (step.video_url as string | null) ?? null,
+                            roundName: step.round_id
+                              ? (accRoundName.get(step.round_id as string) ?? null)
+                              : null,
+                            categoryName: step.category_id
+                              ? (accCategoryName.get(step.category_id as string) ?? null)
+                              : null,
+                            complete: ev.complete,
+                            signedOff: ev.signedOff,
+                            attempts: ev.attempts,
+                            current: (current as StepResultView | null) ?? null,
+                            locked: item.locked,
+                          }}
+                        />
+                      );
+                    }
+                    const idx = items
+                      .slice(0, itemIdx)
+                      .filter((i) => i.type === "course").length;
+                    const pc = orderedCourses.find(
+                      (c) => c.course_id === item.course_id
+                    )!;
                     const assignment = assignmentByCourse.get(pc.course_id);
                     // Prefer full course details (available for all path
                     // courses); fall back to the assignment's joined course.
@@ -234,17 +382,9 @@ export default async function CoursesPage() {
 
                     const status = assignment?.status ?? "not_started";
 
-                    // Locked: previous course in path must be completed
-                    const isLocked =
-                      idx > 0 &&
-                      status !== "completed" &&
-                      (() => {
-                        const prevCourseId =
-                          orderedCourses[idx - 1].course_id;
-                        const prevAssignment =
-                          assignmentByCourse.get(prevCourseId);
-                        return prevAssignment?.status !== "completed";
-                      })();
+                    // Locked: the previous item in the path (course or accuracy
+                    // step) must be complete.
+                    const isLocked = item.locked;
 
                     if (!course) return null;
 

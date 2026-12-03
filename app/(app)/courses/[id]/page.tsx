@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   fetchCourseMap,
@@ -10,6 +10,8 @@ import {
   translateLessonContent,
 } from "@/lib/translations";
 import { CourseViewer } from "@/components/course-viewer";
+import { loadLearnerPaths } from "@/lib/accuracy/load-learner-paths";
+import { isCourseLocked } from "@/lib/accuracy/learner-paths";
 
 type CourseViewerPageProps = {
   params: Promise<{ id: string }>;
@@ -144,7 +146,40 @@ export default async function CourseViewerPage({
     }
   }
 
-  // Load the full course tree
+  // Step-aware lock: the same rule as My Courses. A course placed after an
+  // accuracy step stays locked until that step is graded or signed off.
+  if (assignment.status !== "completed" && user) {
+    const { data: ownAssignments } = await supabase
+      .from("course_assignments")
+      .select("course_id, status")
+      .eq("user_id", user.id);
+    const statusByCourse = new Map<string, string | null>(
+      (ownAssignments ?? []).map((a) => [a.course_id as string, a.status as string | null])
+    );
+    const learnerPaths = await loadLearnerPaths(supabase, user.id, statusByCourse);
+    if (isCourseLocked(learnerPaths, id)) {
+      const tc = await getTranslations("courses");
+      return (
+        <div className="mx-auto max-w-3xl">
+          <Link
+            href="/courses"
+            className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-slate-900"
+          >
+            <ArrowLeft size={18} />
+            Back to My Courses
+          </Link>
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center">
+            <h1 className="text-lg font-semibold text-slate-900">
+              {tc("locked")}
+            </h1>
+            <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
+              {tc("lockedStepHint")}
+            </p>
+          </div>
+        </div>
+      );
+    }
+  }  // Load the full course tree
   const { data: modules } = await supabase
     .from("modules")
     .select("id, title, position")

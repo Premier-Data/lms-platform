@@ -27,7 +27,8 @@
     "openMenu": "Mở menu",
     "closeMenu": "Đóng menu",
     "translations": "Bản dịch",
-    "activity": "Hoạt động"
+    "activity": "Hoạt động",
+    "accuracy": "Độ chính xác"
   },
   "header": {
     "welcomeBack": "Chào mừng trở lại"
@@ -94,7 +95,9 @@
     "additional": "Khóa học bổ sung",
     "additionalHint": "Các khóa học được giao riêng cho bạn.",
     "emptyTitle": "Chưa có khóa học nào được giao",
-    "emptyHint": "Khi có khóa học được phân bổ cho bạn, chúng sẽ hiển thị ở đây."
+    "emptyHint": "Khi có khóa học được phân bổ cho bạn, chúng sẽ hiển thị ở đây.",
+    "pathProgressItems": "Hoàn thành {done} / {total} bước",
+    "lockedStepHint": "Hoàn thành bước trước để mở khóa"
   },
   "account": {
     "title": "Tài khoản",
@@ -273,5 +276,42 @@
     "start": "Bắt đầu ngay",
     "later": "Để sau",
     "close": "Đóng"
+  },
+  "accuracySteps": {
+    "specific_stats": "Thống kê cụ thể",
+    "golden_accuracy": "Độ chính xác vàng",
+    "practice": "Trận luyện tập",
+    "round": "Vòng",
+    "category": "Nhóm",
+    "completed": "Đã hoàn thành",
+    "notStarted": "Chưa bắt đầu",
+    "signedOff": "Đã được giám sát viên xác nhận",
+    "currentScore": "Điểm hiện tại",
+    "attempts": "{count, plural, one {# lần thử} other {# lần thử}}",
+    "noScoreYet": "Giám sát viên sẽ chấm bước này.",
+    "breakdown": "Chi tiết",
+    "exact": "Chính xác",
+    "masterEvents": "Sự kiện đã kiểm tra",
+    "wrongStat": "Sai thống kê",
+    "wrongPlayer": "Sai cầu thủ",
+    "wrongTeam": "Sai đội",
+    "missed": "Bỏ sót",
+    "extra": "Thừa",
+    "categoryColumn": "Nhóm",
+    "accuracyColumn": "Độ chính xác",
+    "watchGame": "Video trận đấu",
+    "locked": "Đã khóa",
+    "noMaster": "chưa có master",
+    "noMasterTip": "Chưa tải lên JSON master",
+    "listSummary": "{count, plural, other {# bước kiểm tra độ chính xác}}",
+    "pathItemsHeading": "Các mục trong lộ trình (theo thứ tự)",
+    "addCourses": "Khóa học",
+    "addAccuracyItems": "Mục kiểm tra độ chính xác",
+    "manageItems": "Quản lý các mục",
+    "noAccuracyItems": "Không có mục kiểm tra độ chính xác để thêm. Hãy tạo trong Accuracy Builder.",
+    "removeGradedTitle": "Các mục kiểm tra này đã có kết quả chấm điểm",
+    "removeGradedItem": "{title}: {count, plural, other {# kết quả đã chấm}}",
+    "removeGradedWarn": "Khi lưu, các mục sẽ bị gỡ khỏi lộ trình và các kết quả này sẽ bị xóa vĩnh viễn.",
+    "confirmRemoveSave": "Gỡ mục và xóa kết quả"
   }
 }

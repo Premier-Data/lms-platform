@@ -1,0 +1,229 @@
+{
+  "generatedFrom": "reporting-ui lib/comparison via temporary script (deleted)",
+  "fixture": "pd-819-34131-AI.json",
+  "scenarios": {
+    "self": {
+      "tolerance": 3,
+      "summary": {
+        "masterTotal": 2337,
+        "analystTotal": 2337,
+        "exact": 2337,
+        "wrongStat": 0,
+        "wrongPlayer": 0,
+        "wrongTeam": 0,
+        "missed": 0,
+        "extra": 0,
+        "accuracy": 1,
+        "avgTimeDrift": 0
+      },
+      "byCategory": [
+        {
+          "category": "Passing",
+          "total": 1804,
+          "exact": 1804,
+          "accuracy": 1
+        },
+        {
+          "category": "General Play",
+          "total": 418,
+          "exact": 418,
+          "accuracy": 1
+        },
+        {
+          "category": "Shots",
+          "total": 72,
+          "exact": 72,
+          "accuracy": 1
+        },
+        {
+          "category": "Event",
+          "total": 24,
+          "exact": 24,
+          "accuracy": 1
+        },
+        {
+          "category": "Goal Keeper",
+          "total": 19,
+          "exact": 19,
+          "accuracy": 1
+        }
+      ]
+    },
+    "edited": {
+      "tolerance": 3,
+      "summary": {
+        "masterTotal": 2336,
+        "analystTotal": 2003,
+        "exact": 1662,
+        "wrongStat": 61,
+        "wrongPlayer": 60,
+        "wrongTeam": 109,
+        "missed": 444,
+        "extra": 111,
+        "accuracy": 0.711472602739726,
+        "avgTimeDrift": 0.1865222623345367
+      },
+      "byCategory": [
+        {
+          "category": "Passing",
+          "total": 1803,
+          "exact": 1290,
+          "accuracy": 0.7154742096505824
+        },
+        {
+          "category": "General Play",
+          "total": 418,
+          "exact": 287,
+          "accuracy": 0.6866028708133971
+        },
+        {
+          "category": "Shots",
+          "total": 72,
+          "exact": 52,
+          "accuracy": 0.7222222222222222
+        },
+        {
+          "category": "Event",
+          "total": 24,
+          "exact": 18,
+          "accuracy": 0.75
+        },
+        {
+          "category": "Goal Keeper",
+          "total": 19,
+          "exact": 15,
+          "accuracy": 0.7894736842105263
+        }
+      ]
+    },
+    "edited_tol5": {
+      "tolerance": 5,
+      "summary": {
+        "masterTotal": 2336,
+        "analystTotal": 2003,
+        "exact": 1666,
+        "wrongStat": 58,
+        "wrongPlayer": 63,
+        "wrongTeam": 116,
+        "missed": 433,
+        "extra": 100,
+        "accuracy": 0.7131849315068494,
+        "avgTimeDrift": 0.19567827130852342
+      },
+      "byCategory": [
+        {
+          "category": "Passing",
+          "total": 1803,
+          "exact": 1293,
+          "accuracy": 0.7171381031613977
+        },
+        {
+          "category": "General Play",
+          "total": 418,
+          "exact": 287,
+          "accuracy": 0.6866028708133971
+        },
+        {
+          "category": "Shots",
+          "total": 72,
+          "exact": 52,
+          "accuracy": 0.7222222222222222
+        },
+        {
+          "category": "Event",
+          "total": 24,
+          "exact": 19,
+          "accuracy": 0.7916666666666666
+        },
+        {
+          "category": "Goal Keeper",
+          "total": 19,
+          "exact": 15,
+          "accuracy": 0.7894736842105263
+        }
+      ]
+    },
+    "edited_named": {
+      "tolerance": 3,
+      "masterFileName": "Chester FC v Merthyr Town FC.json",
+      "summary": {
+        "masterTotal": 2336,
+        "analystTotal": 2003,
+        "exact": 1662,
+        "wrongStat": 61,
+        "wrongPlayer": 60,
+        "wrongTeam": 109,
+        "missed": 444,
+        "extra": 111,
+        "accuracy": 0.711472602739726,
+        "avgTimeDrift": 0.1865222623345367
+      },
+      "byCategory": [
+        {
+          "category": "Passing",
+          "total": 1803,
+          "exact": 1290,
+          "accuracy": 0.7154742096505824
+        },
+        {
+          "category": "General Play",
+          "total": 418,
+          "exact": 287,
+          "accuracy": 0.6866028708133971
+        },
+        {
+          "category": "Shots",
+          "total": 72,
+          "exact": 52,
+          "accuracy": 0.7222222222222222
+        },
+        {
+          "category": "Event",
+          "total": 24,
+          "exact": 18,
+          "accuracy": 0.75
+        },
+        {
+          "category": "Goal Keeper",
+          "total": 19,
+          "exact": 15,
+          "accuracy": 0.7894736842105263
+        }
+      ]
+    },
+    "edited_scoped": {
+      "tolerance": 3,
+      "statScope": [
+        "Short Passes Successful",
+        "Carries",
+        "Dribbles Successful"
+      ],
+      "summary": {
+        "masterTotal": 1800,
+        "analystTotal": 1559,
+        "exact": 1297,
+        "wrongStat": 32,
+        "wrongPlayer": 50,
+        "wrongTeam": 85,
+        "missed": 336,
+        "extra": 95,
+        "accuracy": 0.7205555555555555,
+        "avgTimeDrift": 0.18966846569005397
+      },
+      "byCategory": [
+        {
+          "category": "Passing",
+          "total": 1565,
+          "exact": 1131,
+          "accuracy": 0.7226837060702875
+        },
+        {
+          "category": "General Play",
+          "total": 235,
+          "exact": 166,
+          "accuracy": 0.7063829787234043
+        }
+      ]
+    }
+  }
+}
