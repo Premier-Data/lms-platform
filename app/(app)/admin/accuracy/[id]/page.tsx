@@ -46,6 +46,7 @@ export default async function AccuracyItemPage({
             item={{
               id: item.id,
               kind: item.kind,
+              sport_id: item.sport_id,
               title: item.title,
               round_id: item.round_id,
               category_id: item.category_id,

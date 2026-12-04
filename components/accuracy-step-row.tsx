@@ -18,6 +18,7 @@ export type AccuracyStepView = {
   kind: "specific_stats" | "golden_accuracy" | "practice";
   title: string;
   video_url: string | null;
+  sportName?: string | null;
   roundName: string | null;
   categoryName: string | null;
   complete: boolean;
@@ -79,6 +80,11 @@ export function AccuracyStepRow({ step }: { step: AccuracyStepView }) {
           <span className="inline-flex rounded-full bg-pd-red/10 px-2.5 py-1 text-xs font-medium text-pd-red">
             {t(step.kind)}
           </span>
+          {step.sportName && (
+            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+              {t("sport")}: {step.sportName}
+            </span>
+          )}
           {step.roundName && (
             <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
               {t("round")}: {step.roundName}

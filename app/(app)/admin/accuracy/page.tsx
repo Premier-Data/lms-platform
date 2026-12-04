@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ClipboardCheck, ListChecks, Layers } from "lucide-react";
+import { ClipboardCheck, ListChecks, Layers, Copy } from "lucide-react";
+import { getTranslations } from "next-intl/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadItems } from "@/lib/accuracy/admin-data";
 import { CreateAccuracyItemButton } from "@/components/create-accuracy-item-button";
@@ -11,6 +12,7 @@ const linkBtn =
   "inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50";
 
 export default async function AccuracyBuilderPage() {
+  const t = await getTranslations("accuracyBuilder");
   const admin = createAdminClient();
   const items = await loadItems(admin);
 
@@ -29,7 +31,7 @@ export default async function AccuracyBuilderPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Link href="/admin/accuracy/structure" className={linkBtn}>
             <Layers size={18} />
-            Rounds and categories
+            {t("linkLabel")}
           </Link>
           <Link href="/admin/accuracy/grade" className={linkBtn}>
             <ClipboardCheck size={18} />
@@ -38,6 +40,10 @@ export default async function AccuracyBuilderPage() {
           <Link href="/admin/accuracy/progress" className={linkBtn}>
             <ListChecks size={18} />
             Progress
+          </Link>
+          <Link href="/admin/accuracy/bulk" className={linkBtn}>
+            <Copy size={18} />
+            {t("bulkLink")}
           </Link>
           <CreateAccuracyItemButton />
         </div>
@@ -62,6 +68,7 @@ export default async function AccuracyBuilderPage() {
             id: i.id,
             kind: i.kind,
             title: i.title,
+            sportName: i.sportName,
             roundName: i.roundName,
             categoryName: i.categoryName,
             hasMaster: i.hasMaster,

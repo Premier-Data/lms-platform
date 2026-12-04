@@ -1,4 +1,4 @@
-﻿import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   cleanInt,
   cleanName,
@@ -40,9 +40,11 @@ describe("structure helpers", () => {
     expect(isStepKind("other")).toBe(false);
   });
   it("resolveStepScope", () => {
-    expect(resolveStepScope("golden_accuracy", "r", "c", "r")).toEqual({ ok: true, round_id: null, category_id: null });
-    expect(resolveStepScope("specific_stats", "r", "c", "r")).toEqual({ ok: true, round_id: "r", category_id: "c" });
-    expect(resolveStepScope("specific_stats", null, "c", "r").ok).toBe(false);
-    expect(resolveStepScope("specific_stats", "r", "c", "other").ok).toBe(false);
+    expect(resolveStepScope("golden_accuracy", "r", "c", "s", "s")).toEqual({ ok: true, round_id: null, category_id: null });
+    expect(resolveStepScope("specific_stats", "r", "c", "s", "s")).toEqual({ ok: true, round_id: "r", category_id: "c" });
+    expect(resolveStepScope("specific_stats", null, "c", "s", "s").ok).toBe(false);
+    expect(resolveStepScope("specific_stats", "r", "c", "s", "other").ok).toBe(false);
+    expect(resolveStepScope("specific_stats", "r", "c", undefined, "s").ok).toBe(false);
+    expect(resolveStepScope("specific_stats", "r", "c", "s", null).ok).toBe(false);
   });
 });

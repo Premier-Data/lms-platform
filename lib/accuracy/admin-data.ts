@@ -15,11 +15,13 @@ export type AdminStep = {
   item_id: string;
   kind: "specific_stats" | "golden_accuracy" | "practice";
   title: string;
+  sport_id: string | null;
   round_id: string | null;
   category_id: string | null;
   after_course_position: number;
   seq: number;
   pass_mark: number | null;
+  sportName: string | null;
   roundName: string | null;
   categoryName: string | null;
   hasMaster: boolean;
@@ -40,6 +42,7 @@ type ItemRow = {
   id: string;
   kind: AdminStep["kind"];
   title: string;
+  sport_id?: string | null;
   round_id: string | null;
   category_id: string | null;
   video_url?: string | null;
@@ -48,19 +51,28 @@ type ItemRow = {
 async function loadNames(
   admin: SupabaseClient,
   roundIds: string[],
-  catIds: string[]
-): Promise<{ roundName: Map<string, string>; catName: Map<string, string> }> {
-  const [{ data: rounds }, { data: cats }] = await Promise.all([
+  catIds: string[],
+  sportIds: string[]
+): Promise<{
+  roundName: Map<string, string>;
+  catName: Map<string, string>;
+  sportName: Map<string, string>;
+}> {
+  const [{ data: rounds }, { data: cats }, { data: sports }] = await Promise.all([
     roundIds.length
       ? admin.from("accuracy_rounds").select("id, name").in("id", roundIds)
       : Promise.resolve({ data: [] as { id: string; name: string }[] }),
     catIds.length
       ? admin.from("accuracy_stat_categories").select("id, name").in("id", catIds)
       : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    sportIds.length
+      ? admin.from("accuracy_sports").select("id, name").in("id", sportIds)
+      : Promise.resolve({ data: [] as { id: string; name: string }[] }),
   ]);
   return {
     roundName: new Map((rounds ?? []).map((r) => [r.id, r.name])),
     catName: new Map((cats ?? []).map((c) => [c.id, c.name])),
+    sportName: new Map((sports ?? []).map((s) => [s.id, s.name])),
   };
 }
 
@@ -76,7 +88,7 @@ export async function loadPathSteps(
   const { data: steps } = await admin
     .from("path_accuracy_steps")
     .select(
-      "id, path_id, item_id, after_course_position, seq, pass_mark, accuracy_items ( id, kind, title, round_id, category_id )"
+      "id, path_id, item_id, after_course_position, seq, pass_mark, accuracy_items ( id, kind, title, sport_id, round_id, category_id )"
     )
     .in("path_id", pathIds)
     .order("after_course_position", { ascending: true })
@@ -87,8 +99,9 @@ export async function loadPathSteps(
   if (list.length === 0) return [];
   const roundIds = [...new Set(list.map((x) => x.item.round_id).filter(Boolean))] as string[];
   const catIds = [...new Set(list.map((x) => x.item.category_id).filter(Boolean))] as string[];
-  const [{ roundName, catName }, { data: masters }] = await Promise.all([
-    loadNames(admin, roundIds, catIds),
+  const sportIds = [...new Set(list.map((x) => x.item.sport_id).filter(Boolean))] as string[];
+  const [{ roundName, catName, sportName }, { data: masters }] = await Promise.all([
+    loadNames(admin, roundIds, catIds, sportIds),
     admin
       .from("accuracy_item_masters")
       .select("item_id")
@@ -104,11 +117,13 @@ export async function loadPathSteps(
     item_id: s.item_id as string,
     kind: item.kind,
     title: item.title,
+    sport_id: item.sport_id ?? null,
     round_id: item.round_id,
     category_id: item.category_id,
     after_course_position: s.after_course_position as number,
     seq: s.seq as number,
     pass_mark: (s.pass_mark as number | null) ?? null,
+    sportName: item.sport_id ? (sportName.get(item.sport_id) ?? null) : null,
     roundName: item.round_id ? (roundName.get(item.round_id) ?? null) : null,
     categoryName: item.category_id ? (catName.get(item.category_id) ?? null) : null,
     hasMaster: hasMaster.has(s.item_id as string),
@@ -119,9 +134,11 @@ export type AdminItem = {
   id: string;
   kind: AdminStep["kind"];
   title: string;
+  sport_id: string | null;
   round_id: string | null;
   category_id: string | null;
   video_url: string | null;
+  sportName: string | null;
   roundName: string | null;
   categoryName: string | null;
   hasMaster: boolean;
@@ -135,14 +152,15 @@ export type AdminItem = {
 export async function loadItems(admin: SupabaseClient): Promise<AdminItem[]> {
   const { data: items } = await admin
     .from("accuracy_items")
-    .select("id, kind, title, round_id, category_id, video_url, created_at")
+    .select("id, kind, title, sport_id, round_id, category_id, video_url, created_at")
     .order("created_at", { ascending: false });
   const list = (items ?? []) as (ItemRow & { created_at: string })[];
   if (list.length === 0) return [];
   const roundIds = [...new Set(list.map((i) => i.round_id).filter(Boolean))] as string[];
   const catIds = [...new Set(list.map((i) => i.category_id).filter(Boolean))] as string[];
-  const [{ roundName, catName }, { data: masters }, { data: steps }] = await Promise.all([
-    loadNames(admin, roundIds, catIds),
+  const sportIds = [...new Set(list.map((i) => i.sport_id).filter(Boolean))] as string[];
+  const [{ roundName, catName, sportName }, { data: masters }, { data: steps }] = await Promise.all([
+    loadNames(admin, roundIds, catIds, sportIds),
     admin.from("accuracy_item_masters").select("item_id, file_name, uploaded_at"),
     admin.from("path_accuracy_steps").select("item_id, path_id"),
   ]);
@@ -159,9 +177,11 @@ export async function loadItems(admin: SupabaseClient): Promise<AdminItem[]> {
       id: i.id,
       kind: i.kind,
       title: i.title,
+      sport_id: i.sport_id ?? null,
       round_id: i.round_id,
       category_id: i.category_id,
       video_url: i.video_url ?? null,
+      sportName: i.sport_id ? (sportName.get(i.sport_id) ?? null) : null,
       roundName: i.round_id ? (roundName.get(i.round_id) ?? null) : null,
       categoryName: i.category_id ? (catName.get(i.category_id) ?? null) : null,
       hasMaster: !!m,

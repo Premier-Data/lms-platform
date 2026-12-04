@@ -45,10 +45,18 @@ const CALLS: Call[] = [
   { path: "@/app/api/admin/accuracy/items/route", method: "POST", invalid: 400 },
   { path: "@/app/api/admin/accuracy/items/route", method: "PUT", invalid: 400 },
   { path: "@/app/api/admin/accuracy/items/route", method: "DELETE", invalid: 400 },
+  { path: "@/app/api/admin/accuracy/bulk/route", method: "POST", invalid: 400 },
   { path: "@/app/api/admin/accuracy/rounds/route", method: "GET", invalid: null },
   { path: "@/app/api/admin/accuracy/rounds/route", method: "POST", invalid: 400 },
   { path: "@/app/api/admin/accuracy/rounds/route", method: "PUT", invalid: 400 },
   { path: "@/app/api/admin/accuracy/rounds/route", method: "DELETE", invalid: 400 },
+  { path: "@/app/api/admin/accuracy/sports/route", method: "GET", invalid: null },
+  { path: "@/app/api/admin/accuracy/sports/route", method: "POST", invalid: 400 },
+  { path: "@/app/api/admin/accuracy/sports/route", method: "PUT", invalid: 400 },
+  { path: "@/app/api/admin/accuracy/templates/route", method: "POST", invalid: 400 },
+  { path: "@/app/api/admin/accuracy/templates/route", method: "PUT", invalid: 400 },
+  { path: "@/app/api/admin/accuracy/templates/route", method: "DELETE", invalid: 400 },
+  { path: "@/app/api/admin/accuracy/sport-stats/route", method: "GET", invalid: 400 },
   { path: "@/app/api/admin/accuracy/grade/route", method: "POST", invalid: 400 },
   { path: "@/app/api/admin/accuracy/results/route", method: "GET", invalid: 400 },
   { path: "@/app/api/admin/accuracy/results/route", method: "DELETE", invalid: 400 },
@@ -65,8 +73,16 @@ async function load(path: string): Promise<Partial<Record<Call["method"], Handle
   switch (path) {
     case "@/app/api/admin/accuracy/items/route":
       return import("@/app/api/admin/accuracy/items/route");
+    case "@/app/api/admin/accuracy/bulk/route":
+      return import("@/app/api/admin/accuracy/bulk/route");
     case "@/app/api/admin/accuracy/rounds/route":
       return import("@/app/api/admin/accuracy/rounds/route");
+    case "@/app/api/admin/accuracy/sports/route":
+      return import("@/app/api/admin/accuracy/sports/route");
+    case "@/app/api/admin/accuracy/templates/route":
+      return import("@/app/api/admin/accuracy/templates/route");
+    case "@/app/api/admin/accuracy/sport-stats/route":
+      return import("@/app/api/admin/accuracy/sport-stats/route");
     case "@/app/api/admin/accuracy/grade/route":
       return import("@/app/api/admin/accuracy/grade/route");
     case "@/app/api/admin/accuracy/results/route":

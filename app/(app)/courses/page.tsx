@@ -146,6 +146,7 @@ export default async function CoursesPage() {
     return [
       {
         id: s.id as string,
+        item_id: s.item_id as string,
         path_id: s.path_id as string,
         kind: item.kind as string,
         title: item.title as string,
@@ -159,6 +160,21 @@ export default async function CoursesPage() {
     ];
   });
   const accStepIds = (accSteps ?? []).map((s) => s.id as string);
+  // Sport of each item, read on its own so a missing sports table (migration
+  // 008 not run) only hides the badge and never the steps.
+  const accItemIds = [...new Set(accSteps.map((s) => s.item_id))];
+  const { data: accSportRows } =
+    accItemIds.length > 0
+      ? await supabase
+          .from("accuracy_items")
+          .select("id, accuracy_sports ( name )")
+          .in("id", accItemIds)
+      : { data: [] };
+  const accSportName = new Map<string, string>();
+  for (const r of accSportRows ?? []) {
+    const sp = Array.isArray(r.accuracy_sports) ? r.accuracy_sports[0] : r.accuracy_sports;
+    if (sp?.name) accSportName.set(r.id as string, sp.name as string);
+  }
   const accRoundIds = [
     ...new Set((accSteps ?? []).map((s) => s.round_id).filter(Boolean)),
   ] as string[];
@@ -228,7 +244,7 @@ export default async function CoursesPage() {
       | null,
   });
 
-  // Build a map of course_id → assignment for quick lookup
+  // Build a map of course_id â†’ assignment for quick lookup
   const assignmentByCourse = new Map<string, Assignment>();
   for (const a of list) {
     assignmentByCourse.set(a.course_id, a);
@@ -347,6 +363,7 @@ export default async function CoursesPage() {
                             kind: step.kind as "specific_stats" | "golden_accuracy" | "practice",
                             title: step.title as string,
                             video_url: (step.video_url as string | null) ?? null,
+                            sportName: accSportName.get(step.item_id) ?? null,
                             roundName: step.round_id
                               ? (accRoundName.get(step.round_id as string) ?? null)
                               : null,

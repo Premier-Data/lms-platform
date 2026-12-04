@@ -19,6 +19,7 @@ export type LibraryItem = {
   id: string;
   kind: "specific_stats" | "golden_accuracy" | "practice";
   title: string;
+  sportName: string | null;
   roundName: string | null;
   categoryName: string | null;
   hasMaster: boolean;
@@ -78,6 +79,11 @@ export function AccuracyItemCard({ item }: { item: LibraryItem }) {
             <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${style.cls}`}>
               {style.label}
             </span>
+            {item.sportName && (
+              <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                {item.sportName}
+              </span>
+            )}
             {item.roundName && (
               <span className="inline-flex rounded-full bg-pd-red/10 px-2.5 py-1 text-xs font-medium text-pd-red">
                 {item.roundName}

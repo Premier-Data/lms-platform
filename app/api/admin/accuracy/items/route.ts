@@ -60,22 +60,22 @@ async function pathsUsing(admin: ReturnType<typeof createAdminClient>, itemId: s
   return (paths ?? []) as { id: string; title: string }[];
 }
 
-// The category's round, so the item rules can check the pair belongs together.
-async function categoryRound(
+// The chosen category template, so the item rules can check it belongs to the item's sport.
+async function categoryInfo(
   admin: ReturnType<typeof createAdminClient>,
   categoryId: unknown
-): Promise<string | null> {
+): Promise<{ sport_id: string } | null> {
   if (!isUuid(categoryId)) return null;
   const { data } = await admin
     .from("accuracy_stat_categories")
-    .select("round_id")
+    .select("sport_id")
     .eq("id", categoryId)
     .maybeSingle();
-  return (data?.round_id as string | undefined) ?? null;
+  return data?.sport_id ? { sport_id: data.sport_id as string } : null;
 }
 
 // POST /api/admin/accuracy/items
-//   JSON: { kind, title, round_id?, category_id?, video_url? }  create an item
+//   JSON: { kind, sport_id, title, round_id?, category_id?, video_url? }  create an item
 //   multipart: item_id + file (master JSON, max 4 MB)  upload or replace the master
 export async function POST(request: Request) {
   const user = await verifyAdmin();
@@ -90,11 +90,16 @@ export async function POST(request: Request) {
     if (file.size > MAX_UPLOAD_BYTES) return bad("File is larger than 4 MB", 413);
     const { data: item } = await admin
       .from("accuracy_items")
-      .select("id")
+      .select("id, sport_id")
       .eq("id", itemId)
       .maybeSingle();
     if (!item) return bad("Item not found", 404);
-    const parsed = parseMasterJson(await file.text());
+    const { data: sport } = await admin
+      .from("accuracy_sports")
+      .select("key")
+      .eq("id", item.sport_id)
+      .maybeSingle();
+    const parsed = parseMasterJson(await file.text(), (sport?.key as string | undefined) ?? null);
     if (!parsed.ok) return bad(parsed.error);
     const { error } = await admin.from("accuracy_item_masters").upsert({
       item_id: itemId,
@@ -108,7 +113,7 @@ export async function POST(request: Request) {
   }
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return bad("Invalid body");
-  const checked = cleanItemInput(body, await categoryRound(admin, body.category_id));
+  const checked = cleanItemInput(body, await categoryInfo(admin, body.category_id));
   if (!checked.ok) return bad(checked.error);
   const { data, error } = await admin
     .from("accuracy_items")
@@ -119,7 +124,7 @@ export async function POST(request: Request) {
   return NextResponse.json({ item: data });
 }
 
-// PUT /api/admin/accuracy/items  { id, kind, title, round_id?, category_id?, video_url? }
+// PUT /api/admin/accuracy/items  { id, kind, sport_id, title, round_id?, category_id?, video_url? }
 export async function PUT(request: Request) {
   const user = await verifyAdmin();
   if (!user) return forbidden();
@@ -132,7 +137,7 @@ export async function PUT(request: Request) {
     .eq("id", body.id)
     .maybeSingle();
   if (!existing) return bad("Item not found", 404);
-  const checked = cleanItemInput(body, await categoryRound(admin, body.category_id));
+  const checked = cleanItemInput(body, await categoryInfo(admin, body.category_id));
   if (!checked.ok) return bad(checked.error);
   const { error } = await admin
     .from("accuracy_items")

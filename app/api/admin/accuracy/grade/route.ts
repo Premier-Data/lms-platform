@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_TOLERANCE, gradeJsonPair } from "@/lib/accuracy/compare/grade";
 import { MAX_UPLOAD_BYTES, parseMasterJson } from "@/lib/accuracy/master-json";
 import { isUuid } from "@/lib/accuracy/structure";
-import { statScopeFor } from "@/lib/accuracy/items";
+import { resolveScope, type Template } from "@/lib/accuracy/templates";
 
 async function verifyAdmin() {
   const supabase = await createClient();
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   if (!step) return bad("Step not found", 404);
   const { data: item } = await admin
     .from("accuracy_items")
-    .select("kind, category_id")
+    .select("kind, sport_id, category_id")
     .eq("id", step.item_id)
     .maybeSingle();
   if (!item) return bad("Accuracy item not found", 404);
@@ -78,25 +78,35 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (!master) return bad("This item has no master JSON yet");
 
-  // Stat scope: only specific stat items filter to their category's stats.
-  let categoryStats: string[] | null = null;
+  // Stat scope: a specific stat item uses the stat codes of its category template
+  // as they are now. Golden and practice items grade every stat of the sport.
+  const { data: sport } = await admin
+    .from("accuracy_sports")
+    .select("key")
+    .eq("id", item.sport_id)
+    .maybeSingle();
+  if (!sport) return bad("Sport not found", 409);
+  let templates: Template[] = [];
   if (item.kind === "specific_stats" && item.category_id) {
     const { data: cat } = await admin
       .from("accuracy_stat_categories")
-      .select("stats")
+      .select("id, sport_id, name, stat_codes")
       .eq("id", item.category_id)
       .maybeSingle();
-    categoryStats = (cat?.stats as string[] | null) ?? null;
+    if (cat) templates = [cat as Template];
   }
-  const statScope = statScopeFor(item.kind, categoryStats);
+  const scope = resolveScope(item, templates);
+  if (!scope.ok) return bad(scope.error, 409);
+  const statCodes = scope.codes;
 
-  const parsed = parseMasterJson(await file.text());
+  const parsed = parseMasterJson(await file.text(), sport.key as string);
   if (!parsed.ok) return bad(parsed.error);
 
   const result = gradeJsonPair(master.master_json as string, parsed.json, {
     tolerance,
     masterFileName: master.file_name as string,
-    statScope,
+    sport: sport.key as string,
+    statCodeScope: statCodes,
   });
   if (!result) return bad("The master has no gradeable events for this step");
   const s = result.summary;
@@ -122,7 +132,9 @@ export async function POST(request: Request) {
       avg_time_drift: Number.isFinite(s.avgTimeDrift) ? s.avgTimeDrift : null,
       category_breakdown: result.byCategory,
       team_breakdown: result.byTeam,
-      stats_compared: statScope,
+      stats_compared: statCodes,
+      sport_id: item.sport_id,
+      template_id: scope.templateId,
     })
     .select("id, created_at")
     .single();
@@ -152,7 +164,7 @@ export async function POST(request: Request) {
       extra: s.extra,
       avg_time_drift: s.avgTimeDrift,
       category_breakdown: result.byCategory,
-      stats_compared: statScope,
+      stats_compared: statCodes,
     },
   });
 }

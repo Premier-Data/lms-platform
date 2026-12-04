@@ -1,4 +1,4 @@
-﻿import { readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { parseMasterJson } from "./master-json";
@@ -27,5 +27,29 @@ describe("parseMasterJson", () => {
     expect(parseMasterJson("{oops").ok).toBe(false);
     expect(parseMasterJson('{"allStatistics":[]}').ok).toBe(false);
     expect(parseMasterJson("{}").ok).toBe(false);
+  });
+
+  it("lists stat codes for the given sport, markers left out", () => {
+    const afl = readFileSync(join(__dirname, "compare", "__fixtures__", "afl-sample-trimmed.json"), "utf8");
+    const r = parseMasterJson(afl, "aussie_rules");
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.statsFound).toHaveLength(56);
+      expect(r.statsFound.map((s) => s.code)).not.toContain("centrebounce");
+      expect(r.statsFound.map((s) => s.code)).toContain("kickeffective");
+    }
+  });
+
+  it("returns codes the catalog does not know, so they can be added", () => {
+    const raw = JSON.stringify({
+      allStatistics: [{ uid: 1, relativeTime: 5, statTypeCode: "newcode", statTypeName: "New Thing" }],
+    });
+    const r = parseMasterJson(raw, "aussie_rules");
+    expect(r.ok && r.statsFound).toEqual([{ code: "newcode", name: "New Thing", count: 1 }]);
+  });
+
+  it("without a sport the list of labels is unchanged", () => {
+    const r = parseMasterJson(fixture);
+    expect(r.ok && r.stats).toContain("Carries");
   });
 });

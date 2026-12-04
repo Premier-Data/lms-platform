@@ -1,4 +1,4 @@
-﻿// Server-side grading of one master JSON against one learner JSON.
+// Server-side grading of one master JSON against one learner JSON.
 // Mirrors gradeOverlapScoped in reporting-ui lib/api/accuracyChecks.ts
 // (overlap-scoped grading, tolerance default 3) for JSON input only.
 // XML is not supported here: parseInstances needs the browser DOMParser.
@@ -14,6 +14,8 @@ import {
 } from "./json-adapter";
 import { scopeToOverlapPaired } from "./overlap-window";
 import { filterInstancesToStats } from "./stat-scope";
+import { isAflSport } from "../sports";
+import { aflGradeLabel, groupFor, isMarkerCode } from "../stat-catalog";
 
 export const DEFAULT_TOLERANCE = 3;
 
@@ -27,10 +29,28 @@ export type GradeOptions = {
    * grading. Undefined or empty means no filtering.
    */
   statScope?: readonly string[] | null;
+  /**
+   * Sport key. When set, that sport's marker events are dropped, and Aussie
+   * Rules events are labelled with the Aussie Rules names.
+   */
+  sport?: string | null;
+  /**
+   * Stat codes (statTypeCode, case-insensitive) from a category template. When
+   * non-empty, only events with these codes are graded, on both sides.
+   */
+  statCodeScope?: readonly string[] | null;
+};
+
+export type InstancesOptions = {
+  sport?: string | null;
+  codeScope?: readonly string[] | null;
 };
 
 /** JSON report text to instances. Anything that is not a JSON report gives []. */
-export function instancesFromJson(raw: string | null | undefined): Instance[] {
+export function instancesFromJson(
+  raw: string | null | undefined,
+  opts: InstancesOptions = {}
+): Instance[] {
   if (!raw) return [];
   if (!raw.trimStart().startsWith("{")) return [];
   try {
@@ -42,8 +62,27 @@ export function instancesFromJson(raw: string | null | undefined): Instance[] {
       }[];
     };
     if (Array.isArray(parsed.allStatistics)) {
-      return jsonEventsToInstances(parsed.allStatistics, {
+      const sport = opts.sport ?? null;
+      const codes = new Set(
+        (opts.codeScope ?? []).map((c) => c.trim().toLowerCase()).filter((c) => c)
+      );
+      let events = parsed.allStatistics;
+      if (sport || codes.size > 0) {
+        events = events.filter((e) => {
+          const code = e.statTypeCode ?? "";
+          if (sport && isMarkerCode(sport, code)) return false;
+          return codes.size === 0 || codes.has(code.trim().toLowerCase());
+        });
+      }
+      const afl = isAflSport(sport);
+      return jsonEventsToInstances(events, {
         playerNumberByUid: playerNumberMapFromReport(parsed),
+        ...(afl
+          ? {
+              mapStatName: (name: string, code?: string) => aflGradeLabel(code, name),
+              mapCategory: (ev: { statTypeCode?: string }) => groupFor(sport, ev.statTypeCode),
+            }
+          : {}),
       });
     }
     return [];
@@ -61,8 +100,9 @@ export function gradeJsonPair(
   learnerJson: string | null | undefined,
   options: GradeOptions = {}
 ): ComparisonResult | null {
-  let masterRaw = instancesFromJson(masterJson);
-  let learnerRaw = instancesFromJson(learnerJson);
+  const read = { sport: options.sport, codeScope: options.statCodeScope };
+  let masterRaw = instancesFromJson(masterJson, read);
+  let learnerRaw = instancesFromJson(learnerJson, read);
   const scope = options.statScope;
   if (scope && scope.length > 0) {
     masterRaw = filterInstancesToStats(masterRaw, scope);

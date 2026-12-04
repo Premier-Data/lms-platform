@@ -1,4 +1,4 @@
-﻿// Validation helpers for the accuracy structure admin routes. Pure, no I/O.
+// Validation helpers for the accuracy structure admin routes. Pure, no I/O.
 
 export const STEP_KINDS = ["specific_stats", "golden_accuracy", "practice"] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
@@ -69,15 +69,17 @@ export function cleanInt(input: unknown, min: number): number | undefined {
 }
 
 /**
- * Round and category rules for a step. specific_stats needs both, and the
- * category must belong to the round. Golden and practice steps belong to no
- * round or category, so both are cleared.
+ * Round and template rules for an item. A specific stats item needs a round and
+ * a category template, and the template must belong to the item's sport.
+ * Golden and practice items belong to no round or template (they grade all
+ * stats of their sport), so both are cleared.
  */
 export function resolveStepScope(
   kind: StepKind,
   roundId: string | null,
   categoryId: string | null,
-  categoryRoundId: string | null | undefined
+  categorySportId: string | null | undefined,
+  sportId: string | null
 ): { ok: true; round_id: string | null; category_id: string | null } | { ok: false; error: string } {
   if (kind !== "specific_stats") {
     return { ok: true, round_id: null, category_id: null };
@@ -85,8 +87,8 @@ export function resolveStepScope(
   if (!roundId || !categoryId) {
     return { ok: false, error: "A specific stats step needs a round and a category" };
   }
-  if (categoryRoundId !== roundId) {
-    return { ok: false, error: "The category does not belong to that round" };
+  if (!sportId || categorySportId !== sportId) {
+    return { ok: false, error: "The category template does not belong to that sport" };
   }
   return { ok: true, round_id: roundId, category_id: categoryId };
 }
