@@ -1,11 +1,15 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   KIND_LABEL,
+  loadEvaluations,
   loadPathLearners,
   loadPathSteps,
   stepLabel,
 } from "@/lib/accuracy/admin-data";
+import { buildMasterGrading } from "@/lib/accuracy/master-grading";
+import { AccuracyMasterGrade } from "@/components/accuracy-master-grade";
 import {
   AccuracyGradeForm,
   type GradePath,
@@ -19,6 +23,7 @@ export default async function AccuracyGradePage({
   searchParams: Promise<{ path?: string; user?: string }>;
 }) {
   const { path, user } = await searchParams;
+  const t = await getTranslations("accuracyBuilder");
   const admin = createAdminClient();
   const { data: pathRows } = await admin
     .from("learning_paths")
@@ -29,6 +34,14 @@ export default async function AccuracyGradePage({
     loadPathSteps(admin, pathIds),
     loadPathLearners(admin, pathIds),
   ]);
+  const userIds = [...new Set([...learners.values()].flatMap((l) => l.map((x) => x.id)))];
+  const evals = await loadEvaluations(admin, steps, userIds);
+  const master = buildMasterGrading(
+    (pathRows ?? []).map((p) => ({ id: p.id as string, title: p.title as string })),
+    steps,
+    learners,
+    evals
+  );
 
   const paths: GradePath[] = (pathRows ?? [])
     .map((p) => ({
@@ -48,41 +61,46 @@ export default async function AccuracyGradePage({
     .filter((p) => p.steps.length > 0);
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            Accuracy grading
+            {t("mgTitle")}
           </h1>
           <div className="mt-3 h-1 w-12 rounded-full bg-pd-red" />
-          <p className="mt-4 text-slate-500">
-            Upload a learner&apos;s JSON for a step. It is compared with the master of the step&apos;s accuracy
-            item on the server and recorded as a new attempt. The latest attempt is the learner&apos;s
-            current score.
-          </p>
+          <p className="mt-4 max-w-3xl text-slate-500">{t("mgIntro")}</p>
         </div>
         <div className="flex gap-4">
           <Link
             href="/admin/accuracy"
             className="text-sm font-medium text-pd-red hover:underline"
           >
-            Accuracy Builder
+            {t("mgBuilderLink")}
           </Link>
           <Link
             href="/admin/accuracy/progress"
             className="text-sm font-medium text-pd-red hover:underline"
           >
-            Progress matrix
+            {t("mgProgressLink")}
           </Link>
         </div>
       </div>
       {paths.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-400">
-          No learning path has accuracy items yet. Add items from the Accuracy Builder to a path in
-          Learning Paths.
+          {t("mgNoChecks")}
         </p>
       ) : (
-        <AccuracyGradeForm paths={paths} initialPathId={path} initialUserId={user} />
+        <div className="space-y-10">
+          <AccuracyMasterGrade paths={master} initialPathId={path} initialUserId={user} />
+          <details open={!!user} className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+            <summary className="cursor-pointer text-lg font-semibold text-slate-900">
+              {t("mgSingleTitle")}
+            </summary>
+            <div className="mt-4">
+              <AccuracyGradeForm paths={paths} initialPathId={path} initialUserId={user} />
+            </div>
+          </details>
+        </div>
       )}
     </div>
   );
