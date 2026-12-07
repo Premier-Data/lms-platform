@@ -5,6 +5,9 @@ import { DEFAULT_TOLERANCE } from "@/lib/accuracy/compare/grade";
 import { gradeAttempt } from "@/lib/accuracy/grade-attempt";
 import { MAX_UPLOAD_BYTES, parseMasterJson } from "@/lib/accuracy/master-json";
 import { isUuid } from "@/lib/accuracy/structure";
+import { loadCoderIds, setCoderId } from "@/lib/accuracy/coder-ids";
+import { isSessionId, isToolUserId } from "@/lib/accuracy/coding-tool/client";
+import { fetchLearnerExport } from "@/lib/accuracy/coding-tool/fetch-export";
 import { resolveScope, type Template } from "@/lib/accuracy/templates";
 
 function bad(error: string, status = 400) {
@@ -12,7 +15,11 @@ function bad(error: string, status = 400) {
 }
 
 // POST /api/admin/accuracy/grade  (multipart)
-//   step_id, user_id (the learner), file (learner JSON, max 4 MB), tolerance (seconds, default 3)
+//   step_id, user_id (the learner), tolerance (seconds, default 3), and either
+//     file (learner JSON, max 4 MB), or
+//     source=tool with optional session_id and coding_user_id: the session is fetched from the
+//     coding tool. The converted JSON is stored like an uploaded file, so regrading never
+//     calls the tool again.
 // Grades the learner JSON against the master JSON of the step's accuracy item on the server and
 // records the result as a new attempt. Only the summary is returned: neither JSON file nor
 // any row-level answers leave this route. (The comparison page reads the rows, including the
@@ -29,8 +36,18 @@ export async function POST(request: Request) {
   const file = form.get("file");
   if (!isUuid(stepId)) return bad("step_id is required");
   if (!isUuid(learnerId)) return bad("user_id is required");
-  if (!(file instanceof File)) return bad("file is required");
-  if (file.size > MAX_UPLOAD_BYTES) return bad("File is larger than 4 MB", 413);
+  const fromTool = form.get("source") === "tool";
+  const sessionIdRaw = form.get("session_id");
+  const codingUserRaw = form.get("coding_user_id");
+  const sessionId = typeof sessionIdRaw === "string" && sessionIdRaw.trim() ? sessionIdRaw.trim() : null;
+  const codingUserId = typeof codingUserRaw === "string" && codingUserRaw.trim() ? codingUserRaw.trim() : null;
+  if (!fromTool) {
+    if (!(file instanceof File)) return bad("file is required");
+    if (file.size > MAX_UPLOAD_BYTES) return bad("File is larger than 4 MB", 413);
+  } else {
+    if (sessionId && !isSessionId(sessionId)) return bad("session_id is invalid");
+    if (codingUserId && !isToolUserId(codingUserId)) return bad("coding_user_id is invalid");
+  }
 
   const rawTol = form.get("tolerance");
   let tolerance = DEFAULT_TOLERANCE;
@@ -102,12 +119,43 @@ export async function POST(request: Request) {
   if (!scope.ok) return bad(scope.error, 409);
   const statCodes = scope.codes;
 
-  const parsed = parseMasterJson(await file.text(), sport.key as string);
-  if (!parsed.ok) return bad(parsed.error);
+  let learnerJson: string;
+  let learnerFileName: string;
+  if (fromTool) {
+    const { data: slugRow } = await admin
+      .from("accuracy_items")
+      .select("match_slug")
+      .eq("id", step.item_id)
+      .maybeSingle();
+    const matchSlug = (slugRow as { match_slug?: string | null } | null)?.match_slug ?? null;
+    if (!matchSlug) return bad("This item has no match slug");
+    const stored = (await loadCoderIds(admin, [learnerId])).get(learnerId) ?? null;
+    const useId = codingUserId ?? stored;
+    if (!useId && !sessionId) return bad("No coding-tool ID stored for this learner");
+    const fetched = await fetchLearnerExport({
+      matchSlug,
+      codingUserId: useId,
+      sessionId,
+      sportKey: sport.key as string,
+    });
+    if (!fetched.ok) return bad(fetched.error, fetched.status);
+    // A new id typed by the admin is remembered for next time. A pasted session id alone is not.
+    if (codingUserId && codingUserId !== stored) {
+      const saved = await setCoderId(admin, learnerId, codingUserId);
+      if (!saved.ok) return bad(saved.error, saved.status);
+    }
+    learnerJson = fetched.json;
+    learnerFileName = `api:${fetched.sessionId}`;
+  } else {
+    const parsed = parseMasterJson(await (file as File).text(), sport.key as string);
+    if (!parsed.ok) return bad(parsed.error);
+    learnerJson = parsed.json;
+    learnerFileName = (file as File).name || "learner.json";
+  }
 
   const graded = gradeAttempt({
     masterJson: master.master_json as string,
-    learnerJson: parsed.json,
+    learnerJson,
     tolerance,
     masterFileName: master.file_name as string,
     sportKey: sport.key as string,
@@ -124,7 +172,7 @@ export async function POST(request: Request) {
       user_id: learnerId,
       graded_by: viewer.userId,
       master_file_name: master.file_name as string,
-      learner_file_name: file.name || "learner.json",
+      learner_file_name: learnerFileName,
       tolerance,
       ...columns,
       stats_compared: statCodes,
@@ -139,7 +187,7 @@ export async function POST(request: Request) {
 
   const { error: fileError } = await admin
     .from("accuracy_result_files")
-    .insert({ result_id: row.id, learner_json: parsed.json });
+    .insert({ result_id: row.id, learner_json: learnerJson });
   if (fileError) {
     // Keep the result and its learner file together: drop the result if the file cannot be saved.
     await admin.from("accuracy_results").delete().eq("id", row.id);

@@ -66,3 +66,29 @@ describe("item status and scope", () => {
     expect(statScopeFor("practice", ["Shots"])).toEqual([]);
   });
 });
+
+describe("cleanItemInput match_slug", () => {
+  const base = { kind: "practice", sport_id: S, title: "g" };
+  it("omits the field when the key is absent", () => {
+    const r = cleanItemInput(base, null);
+    expect(r.ok && "match_slug" in r.fields).toBe(false);
+  });
+  it("accepts a valid slug and trims it", () => {
+    expect(cleanItemInput({ ...base, match_slug: " pd-815-32797 " }, null)).toMatchObject({
+      ok: true,
+      fields: { match_slug: "pd-815-32797" },
+    });
+  });
+  it("turns empty or null into null", () => {
+    expect(cleanItemInput({ ...base, match_slug: "" }, null)).toMatchObject({ ok: true, fields: { match_slug: null } });
+    expect(cleanItemInput({ ...base, match_slug: null }, null)).toMatchObject({ ok: true, fields: { match_slug: null } });
+  });
+  it("rejects a malformed slug", () => {
+    for (const bad of ["815-32797", "pd-815", "pd-a-b", "pd-1-2/x", 5]) {
+      expect(cleanItemInput({ ...base, match_slug: bad }, null)).toEqual({
+        ok: false,
+        error: "Match slug must look like pd-815-32797",
+      });
+    }
+  });
+});

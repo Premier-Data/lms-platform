@@ -6,7 +6,12 @@ import { useTranslations } from "next-intl";
 import { Loader2, Play, Trash2 } from "lucide-react";
 
 type Step = { id: string; path_id: string; label: string; kindLabel: string; hasMaster: boolean };
-type Learner = { id: string; name: string; email: string };
+type Learner = { id: string; name: string; email: string; codingUserId?: string | null };
+type Preview = {
+  sessions: { id: string; name: string | null; eventCount: number; updatedAt: string; official: boolean }[];
+  picked: { id: string; reason: "official" | "latest" } | null;
+};
+const SESSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type GradePath = { id: string; title: string; steps: Step[]; learners: Learner[] };
 
 type Category = { category: string; total: number; exact: number; accuracy: number };
@@ -49,6 +54,14 @@ export function AccuracyGradeForm({
   const [stepId, setStepId] = useState("");
   const [tolerance, setTolerance] = useState("3");
   const [file, setFile] = useState<File | null>(null);
+  const [source, setSource] = useState<"file" | "tool">("file");
+  // Coding tool ids saved during this visit, on top of the ones the page loaded.
+  const [savedIds, setSavedIds] = useState<Record<string, string | null>>({});
+  const [codingId, setCodingId] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [idNote, setIdNote] = useState("");
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [latest, setLatest] = useState<Result | null>(null);
@@ -70,7 +83,94 @@ export function AccuracyGradeForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepId, userId]);
 
+  const learner = path?.learners.find((l) => l.id === userId);
+  const storedId = userId in savedIds ? savedIds[userId] : (learner?.codingUserId ?? null);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCodingId(storedId ?? "");
+    setSessionId("");
+    setPreview(null);
+    setIdNote("");
+    // Reset only when another learner or step is chosen, not after saving the id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, stepId]);
+
+  async function saveId() {
+    setIdNote("");
+    setError("");
+    const res = await fetch("/api/admin/accuracy/coder-ids", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: userId, coding_tool_user_id: codingId.trim() || null }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError((data.error as string) ?? t("ctSaveFailed"));
+      return;
+    }
+    setSavedIds((m) => ({ ...m, [userId]: codingId.trim() || null }));
+    setIdNote(t("ctIdSaved"));
+  }
+
+  async function checkSession() {
+    if (!stepId || !userId) {
+      setError(t("ctChooseLearnerStep"));
+      return;
+    }
+    setPreviewBusy(true);
+    setError("");
+    setPreview(null);
+    const q = new URLSearchParams({ step_id: stepId, user_id: userId });
+    if (codingId.trim()) q.set("coding_user_id", codingId.trim());
+    const res = await fetch(`/api/admin/accuracy/coding-sessions?${q.toString()}`);
+    const data = await res.json().catch(() => ({}));
+    setPreviewBusy(false);
+    if (!res.ok) {
+      setError((data.error as string) ?? t("ctPreviewFailed"));
+      return;
+    }
+    setPreview(data as Preview);
+  }
+
+  async function runTool() {
+    if (!stepId || !userId) {
+      setError(t("ctChooseLearnerStep"));
+      return;
+    }
+    if (!codingId.trim() && !sessionId.trim()) {
+      setError(t("ctNeedId"));
+      return;
+    }
+    if (sessionId.trim() && !SESSION_RE.test(sessionId.trim())) {
+      setError(t("ctBadSession"));
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setLatest(null);
+    const form = new FormData();
+    form.set("step_id", stepId);
+    form.set("user_id", userId);
+    form.set("tolerance", tolerance);
+    form.set("source", "tool");
+    if (codingId.trim()) form.set("coding_user_id", codingId.trim());
+    if (sessionId.trim()) form.set("session_id", sessionId.trim());
+    const res = await fetch("/api/admin/accuracy/grade", { method: "POST", body: form });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      // Shown verbatim: it lists any stat combination the converter does not know.
+      setError((data.error as string) ?? "Grading failed");
+      return;
+    }
+    if (codingId.trim()) setSavedIds((m) => ({ ...m, [userId]: codingId.trim() }));
+    setLatest(data.result as Result);
+    void loadAttempts();
+  }
+
   async function run() {
+    if (source === "tool") return runTool();
     if (!stepId || !userId || !file) {
       setError("Choose a learner, a step and a learner JSON file.");
       return;
@@ -182,15 +282,75 @@ export function AccuracyGradeForm({
             onChange={(e) => setTolerance(e.target.value)}
           />
         </label>
-        <label className="text-sm font-medium text-slate-700 md:col-span-2">
-          Learner JSON
-          <input
-            className="mt-1 block w-full text-sm"
-            type="file"
-            accept=".json,application/json"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </label>
+        <div className="flex flex-wrap gap-4 text-sm font-medium text-slate-700 md:col-span-2">
+          <label className="inline-flex items-center gap-2">
+            <input type="radio" checked={source === "file"} onChange={() => setSource("file")} />
+            {t("ctSourceFile")}
+          </label>
+          <label className="inline-flex items-center gap-2">
+            <input type="radio" checked={source === "tool"} onChange={() => setSource("tool")} />
+            {t("ctSourceTool")}
+          </label>
+        </div>
+        {source === "file" ? (
+          <label className="text-sm font-medium text-slate-700 md:col-span-2">
+            Learner JSON
+            <input
+              className="mt-1 block w-full text-sm"
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </label>
+        ) : (
+          <div className="grid gap-4 md:col-span-2 md:grid-cols-2">
+            <div className="text-sm font-medium text-slate-700">
+              <label htmlFor="ct-coding-id">{t("ctCodingId")}</label>
+              <div className="mt-1 flex gap-2">
+                <input
+                  id="ct-coding-id"
+                  className={`${inputCls} w-full`}
+                  value={codingId}
+                  disabled={!userId}
+                  onChange={(e) => {
+                    setCodingId(e.target.value);
+                    setIdNote("");
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={saveId}
+                  disabled={!userId || codingId.trim() === (storedId ?? "")}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {t("ctSaveId")}
+                </button>
+              </div>
+              <p className="mt-1 text-xs font-normal text-slate-500">{idNote || t("ctCodingIdHint")}</p>
+            </div>
+            <label className="text-sm font-medium text-slate-700">
+              {t("ctSessionId")}
+              <input
+                className={`${inputCls} mt-1 w-full`}
+                value={sessionId}
+                onChange={(e) => setSessionId(e.target.value)}
+              />
+              <span className="mt-1 block text-xs font-normal text-slate-500">{t("ctSessionIdHint")}</span>
+            </label>
+            <div className="md:col-span-2">
+              <button
+                type="button"
+                onClick={checkSession}
+                disabled={previewBusy || !stepId || !userId}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 disabled:opacity-50"
+              >
+                {previewBusy && <Loader2 size={14} className="animate-spin" />}
+                {t("ctPreview")}
+              </button>
+              {preview && <PreviewNote preview={preview} />}
+            </div>
+          </div>
+        )}
         <div className="md:col-span-2">
           <button
             type="button"
@@ -206,7 +366,7 @@ export function AccuracyGradeForm({
               Upload a master JSON for this item in the <Link href="/admin/accuracy" className="font-medium underline">Accuracy Builder</Link> first.
             </p>
           )}
-          {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+          {error && <p className="mt-2 whitespace-pre-wrap text-sm text-red-600">{error}</p>}
         </div>
       </div>
 
@@ -269,6 +429,23 @@ export function AccuracyGradeForm({
         </div>
       )}
     </div>
+  );
+}
+
+function PreviewNote({ preview }: { preview: Preview }) {
+  const t = useTranslations("accuracySteps");
+  const picked = preview.picked ? preview.sessions.find((s) => s.id === preview.picked?.id) : null;
+  if (!preview.picked || !picked) return <p className="mt-2 text-sm text-amber-700">{t("ctNoSessions")}</p>;
+  return (
+    <p className="mt-2 text-sm text-slate-700">
+      {t("ctPicked", {
+        name: picked.name || picked.id,
+        events: picked.eventCount,
+        date: new Date(picked.updatedAt).toLocaleString("en-AU"),
+        reason: preview.picked.reason === "official" ? t("ctReasonOfficial") : t("ctReasonLatest"),
+        count: preview.sessions.length,
+      })}
+    </p>
   );
 }
 

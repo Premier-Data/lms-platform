@@ -822,7 +822,8 @@
       "master_edit_apply_existing": "Bạn đã sửa bản gốc. Áp dụng cho {existing, plural, other {# bài kiểm tra hiện có}} của \"{name}\" và chấm lại?\n\nOK = cập nhật cả các bài đó. Hủy = chỉ lưu bài kiểm tra mới này.",
       "master_edit_apply_all": "Bạn đã sửa bản gốc. Áp dụng cho tất cả {total, plural, other {# bài kiểm tra}} của \"{name}\" (chấm lại {others, plural, other {# bài kiểm tra khác}})?\n\nOK = cập nhật tất cả. Hủy = chỉ cập nhật bài kiểm tra này.",
       "master_override_confirm": "Ghi đè bản gốc của \"{file}\" bằng tệp này?\n\nViệc này thay thế bản gốc trên tất cả {count, plural, other {# bài kiểm tra}}{others, plural, =0 {.} other { và chấm lại # bài kiểm tra khác của người phân tích ({analysts}).}}\n\nKhông tạo bài kiểm tra mới. Tiếp tục?",
-      "master_overridden_feedback": "Đã ghi đè bản gốc trên {updated, plural, other {# bài kiểm tra}}{hasAnalysts, plural, =0 {.} other { ({analysts}).}}{failed, plural, =0 {} other { Không thể cập nhật #.}}"
+      "master_overridden_feedback": "Đã ghi đè bản gốc trên {updated, plural, other {# bài kiểm tra}}{hasAnalysts, plural, =0 {.} other { ({analysts}).}}{failed, plural, =0 {} other { Không thể cập nhật #.}}",
+      "download_json_2": "Tải JSON"
     },
     "DisputesClient": {
       "this_fixture_has_no_analyst_name_to_mess": "Trận này không có tên người phân tích để nhắn tin.",

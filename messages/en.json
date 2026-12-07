@@ -822,7 +822,8 @@
       "master_edit_apply_existing": "You edited the master. Apply it to the {existing, plural, one {# existing check} other {# existing checks}} of \"{name}\" too and re-grade them?\n\nOK = update them as well. Cancel = only save this new check.",
       "master_edit_apply_all": "You edited the master. Apply it to all {total, plural, one {# check} other {# checks}} of \"{name}\" (re-grading {others, plural, one {# other check} other {# other checks}})?\n\nOK = update them all. Cancel = update only this check.",
       "master_override_confirm": "Override the master for \"{file}\" with this file?\n\nThis replaces the master on all {count, plural, one {# check} other {# checks}}{others, plural, =0 {.} one { and re-grades # other analyst check ({analysts}).} other { and re-grades # other analyst checks ({analysts}).}}\n\nNo new check is created. Continue?",
-      "master_overridden_feedback": "Master overridden across {updated, plural, one {# check} other {# checks}}{hasAnalysts, plural, =0 {.} other { ({analysts}).}}{failed, plural, =0 {} other { # could not be updated.}}"
+      "master_overridden_feedback": "Master overridden across {updated, plural, one {# check} other {# checks}}{hasAnalysts, plural, =0 {.} other { ({analysts}).}}{failed, plural, =0 {} other { # could not be updated.}}",
+      "download_json_2": "Download JSON"
     },
     "DisputesClient": {
       "this_fixture_has_no_analyst_name_to_mess": "This fixture has no analyst name to message.",

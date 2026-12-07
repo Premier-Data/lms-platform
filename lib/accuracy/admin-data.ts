@@ -2,6 +2,7 @@
 // client and have already checked the admin role (the /admin layout does).
 // Learner and master JSON are never selected here.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadCoderIds } from "./coder-ids";
 import {
   evaluateStep,
   type StepEvaluation,
@@ -46,6 +47,7 @@ type ItemRow = {
   round_id: string | null;
   category_id: string | null;
   video_url?: string | null;
+  match_slug?: string | null;
 };
 
 async function loadNames(
@@ -138,6 +140,7 @@ export type AdminItem = {
   round_id: string | null;
   category_id: string | null;
   video_url: string | null;
+  match_slug: string | null;
   sportName: string | null;
   roundName: string | null;
   categoryName: string | null;
@@ -150,10 +153,15 @@ export type AdminItem = {
 
 /** The accuracy library. Master JSON is never selected, only its file name. */
 export async function loadItems(admin: SupabaseClient): Promise<AdminItem[]> {
-  const { data: items } = await admin
+  const cols = "id, kind, title, sport_id, round_id, category_id, video_url, created_at";
+  const withSlug = await admin
     .from("accuracy_items")
-    .select("id, kind, title, sport_id, round_id, category_id, video_url, created_at")
+    .select(`${cols}, match_slug`)
     .order("created_at", { ascending: false });
+  // match_slug does not exist until migration 012 has been run.
+  const { data: items } = withSlug.error
+    ? await admin.from("accuracy_items").select(cols).order("created_at", { ascending: false })
+    : withSlug;
   const list = (items ?? []) as (ItemRow & { created_at: string })[];
   if (list.length === 0) return [];
   const roundIds = [...new Set(list.map((i) => i.round_id).filter(Boolean))] as string[];
@@ -181,6 +189,7 @@ export async function loadItems(admin: SupabaseClient): Promise<AdminItem[]> {
       round_id: i.round_id,
       category_id: i.category_id,
       video_url: i.video_url ?? null,
+      match_slug: i.match_slug ?? null,
       sportName: i.sport_id ? (sportName.get(i.sport_id) ?? null) : null,
       roundName: i.round_id ? (roundName.get(i.round_id) ?? null) : null,
       categoryName: i.category_id ? (catName.get(i.category_id) ?? null) : null,
@@ -192,7 +201,7 @@ export async function loadItems(admin: SupabaseClient): Promise<AdminItem[]> {
     };
   });
 }
-export type PathLearner = { id: string; name: string; email: string };
+export type PathLearner = { id: string; name: string; email: string; codingUserId?: string | null };
 
 /** Learners assigned to each path, with display names. */
 export async function loadPathLearners(
@@ -213,10 +222,11 @@ export async function loadPathLearners(
   ]);
   const names = new Map((profiles ?? []).map((p) => [p.id as string, p.full_name as string | null]));
   const emails = new Map((authList?.users ?? []).map((u) => [u.id, u.email ?? ""]));
+  const coderIds = await loadCoderIds(admin, ids);
   for (const a of assigned ?? []) {
     const id = a.user_id as string;
     const email = emails.get(id) ?? "";
-    const learner = { id, name: names.get(id) || email || id, email };
+    const learner = { id, name: names.get(id) || email || id, email, codingUserId: coderIds.get(id) ?? null };
     const list = out.get(a.path_id as string) ?? [];
     list.push(learner);
     out.set(a.path_id as string, list);

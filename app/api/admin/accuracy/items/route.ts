@@ -5,6 +5,7 @@ import { MAX_UPLOAD_BYTES, parseMasterJson } from "@/lib/accuracy/master-json";
 import { cleanItemInput } from "@/lib/accuracy/items";
 import { isUuid } from "@/lib/accuracy/structure";
 import { loadItems } from "@/lib/accuracy/admin-data";
+import { saveMaster } from "@/lib/accuracy/save-master";
 
 export const dynamic = "force-dynamic";
 
@@ -101,14 +102,13 @@ export async function POST(request: Request) {
       .maybeSingle();
     const parsed = parseMasterJson(await file.text(), (sport?.key as string | undefined) ?? null);
     if (!parsed.ok) return bad(parsed.error);
-    const { error } = await admin.from("accuracy_item_masters").upsert({
-      item_id: itemId,
-      file_name: file.name || "master.json",
-      master_json: parsed.json,
-      uploaded_by: user.id,
-      uploaded_at: new Date().toISOString(),
+    const saved = await saveMaster(admin, {
+      itemId,
+      fileName: file.name || "master.json",
+      json: parsed.json,
+      userId: user.id,
     });
-    if (error) return bad(error.message, 500);
+    if (!saved.ok) return bad(saved.error, 500);
     return NextResponse.json({ success: true, file_name: file.name, stats: parsed.stats });
   }
   const body = await request.json().catch(() => null);
