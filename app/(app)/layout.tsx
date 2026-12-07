@@ -9,6 +9,21 @@ import { AssignmentPopup } from "@/components/assignment-popup";
 import { ActivityTracker } from "@/components/activity-tracker";
 import { getNewAssignments } from "@/lib/new-assignments";
 
+async function learnerHasAccuracy(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string
+): Promise<boolean> {
+  try {
+    const [steps, results] = await Promise.all([
+      supabase.from("path_accuracy_steps").select("id").limit(1),
+      supabase.from("accuracy_results").select("id").eq("user_id", userId).limit(1),
+    ]);
+    return (steps.data?.length ?? 0) > 0 || (results.data?.length ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
 export default async function AppLayout({
   children,
 }: {
@@ -47,6 +62,10 @@ export default async function AppLayout({
     .eq("id", user.id)
     .single();
 
+  // Accuracy links show for admins and for learners with an accuracy step in an assigned
+  // path (RLS limits path_accuracy_steps to assigned paths) or an accuracy attempt.
+  const showAccuracy = isAdmin || (await learnerHasAccuracy(supabase, user.id));
+
   // Courses / learning paths assigned since the learner last saw the pop-up.
   const newAssignments = await getNewAssignments(
     supabase,
@@ -58,7 +77,7 @@ export default async function AppLayout({
     <div className="app-bg flex min-h-screen flex-col lg:flex-row">
       <AssignmentPopup items={newAssignments} />
       <ActivityTracker />
-      <AppSidebar isAdmin={isAdmin} />
+      <AppSidebar isAdmin={isAdmin} showAccuracy={showAccuracy} />
 
       <main className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-md sm:px-8 lg:h-20">

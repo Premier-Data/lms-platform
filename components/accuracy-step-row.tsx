@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { CheckCircle2, Lock, Target } from "lucide-react";
 
@@ -25,6 +26,8 @@ export type AccuracyStepView = {
   signedOff: boolean;
   attempts: number;
   current: StepResultView | null;
+  /** Every attempt of the learner on this step, newest first. Each links to its comparison. */
+  attemptList?: { check_no: number; created_at: string; accuracy: number }[];
   locked: boolean;
 };
 
@@ -103,6 +106,24 @@ export function AccuracyStepRow({ step }: { step: AccuracyStepView }) {
             <p className="text-xs text-slate-500">{t("currentScore")}</p>
             <p className="text-2xl font-bold text-slate-900">{pct(step.current.accuracy)}</p>
             <p className="text-xs text-slate-400">{t("attempts", { count: step.attempts })}</p>
+            {step.attemptList && step.attemptList.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs">
+                {step.attemptList.map((a, i) => (
+                  <li key={a.check_no} className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500">
+                      {t("attemptLabel", { number: step.attemptList!.length - i })}{" "}
+                      <span className="tabular-nums text-slate-700">{pct(a.accuracy)}</span>
+                    </span>
+                    <Link
+                      href={`/accuracy/compare?check=${a.check_no}`}
+                      className="font-medium text-pd-red hover:underline"
+                    >
+                      {t("openComparison")}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
             <details className="mt-3 text-sm">
               <summary className="cursor-pointer font-medium text-pd-red">
                 {t("breakdown")}

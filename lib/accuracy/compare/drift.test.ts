@@ -1,10 +1,11 @@
-﻿// Drift: each copy must equal the dashboard source apart from its header and
+// Drift: each copy must equal the dashboard source apart from its header and
 // the one documented edit. Skipped when the dashboard folder is not on this machine.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 
-const SRC_DIR = "C:\\Users\\AndyDin\\reporting-dashboard\\reporting-ui\\lib\\comparison";
+const ROOT = process.env.ACCURACY_REPORTING_UI_DIR || "C:\\Users\\AndyDin\\reporting-dashboard\\reporting-ui";
+const SRC_DIR = join(ROOT, "lib", "comparison");
 const norm = (s: string) => s.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
 const stripHeader = (s: string) =>
   s.replace(/^\/\/ @@COPY-HEADER-BEGIN\n[\s\S]*?\/\/ @@COPY-HEADER-END\n/, "");

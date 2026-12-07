@@ -200,7 +200,7 @@ export default async function CoursesPage() {
         supabase
           .from("accuracy_results")
           .select(
-            "id, step_id, created_at, accuracy, master_total, exact, wrong_stat, wrong_player, wrong_team, missed, extra, category_breakdown"
+            "id, check_no, step_id, created_at, accuracy, master_total, exact, wrong_stat, wrong_player, wrong_team, missed, extra, category_breakdown"
           )
           .eq("user_id", user?.id ?? "")
           .in("step_id", accStepIds),
@@ -374,6 +374,18 @@ export default async function CoursesPage() {
                             signedOff: ev.signedOff,
                             attempts: ev.attempts,
                             current: (current as StepResultView | null) ?? null,
+                            attemptList: (accResults ?? [])
+                              .filter((r) => r.step_id === step.id)
+                              .sort(
+                                (a, b) =>
+                                  Date.parse(b.created_at as string) -
+                                  Date.parse(a.created_at as string)
+                              )
+                              .map((r) => ({
+                                check_no: r.check_no as number,
+                                created_at: r.created_at as string,
+                                accuracy: r.accuracy as number,
+                              })),
                             locked: item.locked,
                           }}
                         />

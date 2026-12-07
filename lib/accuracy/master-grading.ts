@@ -11,6 +11,8 @@ export type MasterLearner = PathLearner & {
   accuracy: number | null;
   gradedAt: string | null;
   attempts: number;
+  /** Check numbers of every attempt, newest first (links to the comparison page). */
+  checkNos: number[];
 };
 
 export type MasterCheck = {
@@ -60,6 +62,7 @@ export function buildMasterGrading(
               accuracy: ev?.current?.accuracy ?? null,
               gradedAt: ev?.current?.created_at ?? null,
               attempts: ev?.attempts ?? 0,
+              checkNos: ev?.checkNos ?? [],
             };
           }),
         })),

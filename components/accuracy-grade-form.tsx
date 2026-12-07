@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Loader2, Play, Trash2 } from "lucide-react";
 
 type Step = { id: string; path_id: string; label: string; kindLabel: string; hasMaster: boolean };
@@ -41,6 +42,7 @@ export function AccuracyGradeForm({
   initialPathId?: string;
   initialUserId?: string;
 }) {
+  const t = useTranslations("accuracySteps");
   const [pathId, setPathId] = useState(initialPathId ?? paths[0]?.id ?? "");
   const path = useMemo(() => paths.find((p) => p.id === pathId), [paths, pathId]);
   const [userId, setUserId] = useState(initialUserId ?? "");
@@ -94,14 +96,22 @@ export function AccuracyGradeForm({
   }
 
   async function remove(id: string) {
-    if (!confirm("Delete this attempt? This can reopen the step for the learner.")) return;
+    const countRes = await fetch(`/api/admin/accuracy/results?disputes_for=${id}`);
+    const countData = await countRes.json().catch(() => ({}));
+    if (!countRes.ok) {
+      setError((countData.error as string) ?? t("deleteFailed"));
+      return;
+    }
+    const disputes = Number(countData.disputes) || 0;
+    const message = disputes > 0 ? t("deleteAttemptWithDisputes", { count: disputes }) : t("deleteAttempt");
+    if (!confirm(message)) return;
     const res = await fetch(`/api/admin/accuracy/results?id=${id}`, { method: "DELETE" });
     if (res.ok) {
       if (latest?.id === id) setLatest(null);
       void loadAttempts();
     } else {
       const data = await res.json().catch(() => ({}));
-      setError((data.error as string) ?? "Delete failed");
+      setError((data.error as string) ?? t("deleteFailed"));
     }
   }
 

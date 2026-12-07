@@ -1,25 +1,11 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/accuracy/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { DEFAULT_TOLERANCE, gradeJsonPair } from "@/lib/accuracy/compare/grade";
+import { DEFAULT_TOLERANCE } from "@/lib/accuracy/compare/grade";
+import { gradeAttempt } from "@/lib/accuracy/grade-attempt";
 import { MAX_UPLOAD_BYTES, parseMasterJson } from "@/lib/accuracy/master-json";
 import { isUuid } from "@/lib/accuracy/structure";
 import { resolveScope, type Template } from "@/lib/accuracy/templates";
-
-async function verifyAdmin() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-  const { data: roles } = await supabase
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", user.id);
-  const isAdmin =
-    roles?.some((r) => r.role === "admin" || r.role === "super_admin") ?? false;
-  return isAdmin ? user : null;
-}
 
 function bad(error: string, status = 400) {
   return NextResponse.json({ error }, { status });
@@ -28,11 +14,13 @@ function bad(error: string, status = 400) {
 // POST /api/admin/accuracy/grade  (multipart)
 //   step_id, user_id (the learner), file (learner JSON, max 4 MB), tolerance (seconds, default 3)
 // Grades the learner JSON against the master JSON of the step's accuracy item on the server and
-// records the result as a new attempt. Only the summary is returned: neither
-// JSON file nor any row-level answers leave the server.
+// records the result as a new attempt. Only the summary is returned: neither JSON file nor
+// any row-level answers leave this route. (The comparison page reads the rows, including the
+// master rows, through GET /api/accuracy/checks/[checkNo] after an ownership or admin check.)
 export async function POST(request: Request) {
-  const user = await verifyAdmin();
-  if (!user) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const auth = await requireAdmin();
+  if ("response" in auth) return auth.response;
+  const { viewer } = auth;
 
   const form = await request.formData().catch(() => null);
   if (!form) return bad("Expected multipart form data");
@@ -73,10 +61,25 @@ export async function POST(request: Request) {
 
   const { data: master } = await admin
     .from("accuracy_item_masters")
-    .select("file_name, master_json")
+    .select("file_name, master_json, version")
     .eq("item_id", step.item_id)
     .maybeSingle();
   if (!master) return bad("This item has no master JSON yet");
+  // The master version the attempt is graded against (null before migration 009).
+  const masterVersion = typeof master.version === "number" ? master.version : null;
+  let masterVersionId: string | null = null;
+  if (masterVersion != null) {
+    const { data: vrow, error: vError } = await admin
+      .from("accuracy_master_versions")
+      .select("id")
+      .eq("item_id", step.item_id)
+      .eq("version", masterVersion)
+      .maybeSingle();
+    // Never store a version number without its version row: the attempt would look like a legacy one.
+    if (vError) return bad(vError.message, 500);
+    masterVersionId = (vrow as { id: string } | null)?.id ?? null;
+    if (!masterVersionId) return bad("The current master version is unavailable", 409);
+  }
 
   // Stat scope: a specific stat item uses the stat codes of its category template
   // as they are now. Golden and practice items grade every stat of the sport.
@@ -102,13 +105,16 @@ export async function POST(request: Request) {
   const parsed = parseMasterJson(await file.text(), sport.key as string);
   if (!parsed.ok) return bad(parsed.error);
 
-  const result = gradeJsonPair(master.master_json as string, parsed.json, {
+  const graded = gradeAttempt({
+    masterJson: master.master_json as string,
+    learnerJson: parsed.json,
     tolerance,
     masterFileName: master.file_name as string,
-    sport: sport.key as string,
-    statCodeScope: statCodes,
+    sportKey: sport.key as string,
+    statCodes,
   });
-  if (!result) return bad("The master has no gradeable events for this step");
+  if (!graded) return bad("The master has no gradeable events for this step");
+  const { result, columns } = graded;
   const s = result.summary;
 
   const { data: row, error } = await admin
@@ -116,27 +122,18 @@ export async function POST(request: Request) {
     .insert({
       step_id: stepId,
       user_id: learnerId,
-      graded_by: user.id,
+      graded_by: viewer.userId,
       master_file_name: master.file_name as string,
       learner_file_name: file.name || "learner.json",
       tolerance,
-      accuracy: s.accuracy,
-      master_total: s.masterTotal,
-      analyst_total: s.analystTotal,
-      exact: s.exact,
-      wrong_stat: s.wrongStat,
-      wrong_player: s.wrongPlayer,
-      wrong_team: s.wrongTeam,
-      missed: s.missed,
-      extra: s.extra,
-      avg_time_drift: Number.isFinite(s.avgTimeDrift) ? s.avgTimeDrift : null,
-      category_breakdown: result.byCategory,
-      team_breakdown: result.byTeam,
+      ...columns,
       stats_compared: statCodes,
       sport_id: item.sport_id,
       template_id: scope.templateId,
+      master_version_id: masterVersionId,
+      graded_with_version: masterVersion,
     })
-    .select("id, created_at")
+    .select("id, check_no, created_at")
     .single();
   if (error || !row) return bad(error?.message ?? "Could not save the result", 500);
 
@@ -152,6 +149,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     result: {
       id: row.id,
+      check_no: (row as { check_no?: number }).check_no ?? null,
       created_at: row.created_at,
       accuracy: s.accuracy,
       master_total: s.masterTotal,

@@ -27,7 +27,7 @@ function bad(error: string, status = 400) {
 }
 
 const RESULT_COLUMNS =
-  "id, step_id, user_id, graded_by, created_at, learner_file_name, tolerance, accuracy, master_total, analyst_total, exact, wrong_stat, wrong_player, wrong_team, missed, extra, avg_time_drift, category_breakdown, stats_compared";
+  "id, check_no, step_id, user_id, graded_by, created_at, learner_file_name, tolerance, accuracy, master_total, analyst_total, exact, wrong_stat, wrong_player, wrong_team, missed, extra, avg_time_drift, category_breakdown, stats_compared";
 
 // GET /api/admin/accuracy/results?step_id=...&user_id=...
 // Attempts for a learner on a step, newest first. The learner JSON is never returned.
@@ -35,6 +35,17 @@ export async function GET(request: Request) {
   const user = await verifyAdmin();
   if (!user) return forbidden();
   const params = new URL(request.url).searchParams;
+  const countFor = params.get("disputes_for");
+  if (countFor !== null) {
+    // GET ?disputes_for=<result id>: how many disputes a delete of that attempt would remove.
+    if (!isUuid(countFor)) return bad("disputes_for must be a result id");
+    const { count, error: countError } = await createAdminClient()
+      .from("accuracy_disputes")
+      .select("id", { count: "exact", head: true })
+      .eq("result_id", countFor);
+    if (countError) return bad(countError.message, 500);
+    return NextResponse.json({ disputes: count ?? 0 });
+  }
   const stepId = params.get("step_id");
   const userId = params.get("user_id");
   if (!isUuid(stepId) || !isUuid(userId)) {
@@ -60,7 +71,12 @@ export async function DELETE(request: Request) {
   const id = new URL(request.url).searchParams.get("id");
   if (!isUuid(id)) return bad("id is required");
   const admin = createAdminClient();
+  // Disputes on the attempt are removed with it (foreign key cascade). Report how many.
+  const { count } = await admin
+    .from("accuracy_disputes")
+    .select("id", { count: "exact", head: true })
+    .eq("result_id", id);
   const { error } = await admin.from("accuracy_results").delete().eq("id", id);
   if (error) return bad(error.message, 500);
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, disputesRemoved: count ?? 0 });
 }

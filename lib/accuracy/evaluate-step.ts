@@ -1,4 +1,4 @@
-﻿// Pure status of one accuracy step for one learner.
+// Pure status of one accuracy step for one learner.
 // Complete when at least one graded result exists or an admin has signed the
 // step off (and not cleared it since). The current score is the latest result.
 import { meetsPassMark } from "./pass";
@@ -8,6 +8,8 @@ export type StepResult = {
   created_at: string;
   /** 0..1 fraction, as stored by the grading code. */
   accuracy: number;
+  /** Public check number (migration 010), when the loader selected it. */
+  check_no?: number | null;
 };
 
 export type StepProgress = {
@@ -24,6 +26,8 @@ export type StepEvaluation = {
   signedOff: boolean;
   /** Always true when passMark is null (no thresholds yet). */
   meetsPass: boolean;
+  /** Check numbers of every attempt, newest first. Set by the admin loader only. */
+  checkNos?: number[];
 };
 
 function time(value: string): number {

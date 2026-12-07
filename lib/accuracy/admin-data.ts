@@ -237,7 +237,7 @@ export async function loadEvaluations(
   const [{ data: results }, { data: progress }] = await Promise.all([
     admin
       .from("accuracy_results")
-      .select("id, step_id, user_id, created_at, accuracy")
+      .select("id, check_no, step_id, user_id, created_at, accuracy")
       .in("step_id", stepIds)
       .in("user_id", userIds),
     admin
@@ -250,7 +250,7 @@ export async function loadEvaluations(
   for (const r of results ?? []) {
     const key = `${r.step_id}:${r.user_id}`;
     const list = byKey.get(key) ?? [];
-    list.push({ id: r.id, created_at: r.created_at, accuracy: r.accuracy });
+    list.push({ id: r.id, created_at: r.created_at, accuracy: r.accuracy, check_no: r.check_no ?? null });
     byKey.set(key, list);
   }
   const progByKey = new Map<string, StepProgress>();
@@ -263,7 +263,14 @@ export async function loadEvaluations(
   for (const s of steps) {
     for (const u of userIds) {
       const key = `${s.id}:${u}`;
-      out.set(key, evaluateStep(byKey.get(key) ?? [], progByKey.get(key) ?? null, s.pass_mark));
+      const attempts = byKey.get(key) ?? [];
+      const ev = evaluateStep(attempts, progByKey.get(key) ?? null, s.pass_mark);
+      // Public check numbers, newest attempt first, for the "open comparison" links.
+      const checkNos = [...attempts]
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+        .map((a) => a.check_no)
+        .filter((n): n is number => typeof n === "number");
+      out.set(key, { ...ev, checkNos });
     }
   }
   return out;

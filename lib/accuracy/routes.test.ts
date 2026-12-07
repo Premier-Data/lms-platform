@@ -14,9 +14,12 @@ vi.mock("@/lib/supabase/server", () => ({
         data: { user: state.role === "none" ? null : { id: "00000000-0000-4000-8000-000000000001" } },
       }),
     },
-    from: () => ({
+    from: (table: string) => ({
       select: () => ({
-        eq: async () => ({ data: [{ role: state.role === "admin" ? "admin" : "learner" }] }),
+        eq: () =>
+          table === "profiles"
+            ? { maybeSingle: async () => ({ data: { full_name: "Test" } }) }
+            : Promise.resolve({ data: [{ role: state.role === "admin" ? "admin" : "learner" }] }),
       }),
     }),
   }),
@@ -118,7 +121,7 @@ describe("admin route guards", () => {
       const handler = (await load(c.path))[c.method] as Handler;
       state.role = "none";
       const res = await handler(request(c.method));
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(c.path.endsWith("/grade/route") ? 401 : 403);
       expect(state.adminQueries).toBe(0);
     });
 

@@ -21,12 +21,22 @@ const db = vi.hoisted(() => ({
   inserted: [] as Record<string, unknown>[],
   templateCodes: [] as string[],
   templateSport: "" as string,
+  version: null as number | null,
+  versionRow: null as { id: string } | null,
+  versionError: null as { message: string } | null,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "00000000-0000-4000-8000-000000000001" } } }) },
-    from: () => ({ select: () => ({ eq: async () => ({ data: [{ role: "admin" }] }) }) }),
+    from: (table: string) => ({
+      select: () => ({
+        eq: () =>
+          table === "profiles"
+            ? { maybeSingle: async () => ({ data: { full_name: "Admin" } }) }
+            : Promise.resolve({ data: [{ role: "admin" }] }),
+      }),
+    }),
   }),
 }));
 
@@ -37,7 +47,9 @@ function rows(table: string, stepId: string): Record<string, unknown> | null {
     case "accuracy_items":
       return { kind: "specific_stats", sport_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", category_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" };
     case "accuracy_item_masters":
-      return { file_name: "master.json", master_json: aflText };
+      return { file_name: "master.json", master_json: aflText, version: db.version };
+    case "accuracy_master_versions":
+      return db.versionRow;
     case "accuracy_sports":
       return { key: "aussie_rules" };
     case "accuracy_stat_categories":
@@ -58,7 +70,10 @@ vi.mock("@/lib/supabase/admin", () => ({
           if (table === "path_accuracy_steps" && col === "id") stepId = val;
           return q;
         },
-        maybeSingle: async () => ({ data: rows(table, stepId) }),
+        maybeSingle: async () => ({
+          data: rows(table, stepId),
+          error: table === "accuracy_master_versions" ? db.versionError : null,
+        }),
         insert: (row: Record<string, unknown>) => {
           if (table === "accuracy_results") db.inserted.push(row);
           return { select: () => ({ single: async () => ({ data: { id: "r1", created_at: "now" }, error: null }) }), error: null };
@@ -85,6 +100,37 @@ describe("grade route with a category template", () => {
     db.inserted = [];
     db.templateSport = SPORT;
     db.templateCodes = ["kickeffective", "Goal"];
+    db.version = null;
+    db.versionRow = null;
+    db.versionError = null;
+  });
+
+  it("stores the master version id with the version number", async () => {
+    db.version = 3;
+    db.versionRow = { id: "vvvvvvvv-vvvv-4vvv-8vvv-vvvvvvvvvvvv" };
+    const { res } = await grade(STEP_R1);
+    expect(res.status).toBe(200);
+    expect(db.inserted[0]).toMatchObject({
+      master_version_id: "vvvvvvvv-vvvv-4vvv-8vvv-vvvvvvvvvvvv",
+      graded_with_version: 3,
+    });
+  });
+
+  it("refuses to grade when the current master version row is missing", async () => {
+    db.version = 3;
+    const { res, body } = await grade(STEP_R1);
+    expect(res.status).toBe(409);
+    expect(body.error).toMatch(/unavailable/);
+    expect(db.inserted).toHaveLength(0);
+  });
+
+  it("refuses to grade when the master version lookup fails", async () => {
+    db.version = 3;
+    db.versionError = { message: "db down" };
+    const { res, body } = await grade(STEP_R1);
+    expect(res.status).toBe(500);
+    expect(body.error).toBe("db down");
+    expect(db.inserted).toHaveLength(0);
   });
 
   it("two rounds sharing a template store identical stats and record sport and template", async () => {

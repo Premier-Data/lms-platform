@@ -21,11 +21,16 @@ import {
   HardDrive,
   Target,
   Image as ImageIcon,
+  LineChart,
+  Flag,
 } from "lucide-react";
 
 type AppSidebarProps = {
   isAdmin: boolean;
+  showAccuracy: boolean;
 };
+
+const ACCURACY_NAV = new Set(["accuracyHistory", "disputes"]);
 
 const learnerNavigation = [
   {
@@ -42,6 +47,16 @@ const learnerNavigation = [
     name: "messages",
     href: "/messages",
     icon: MessageSquare,
+  },
+  {
+    name: "accuracyHistory",
+    href: "/accuracy/history",
+    icon: LineChart,
+  },
+  {
+    name: "disputes",
+    href: "/accuracy/disputes",
+    icon: Flag,
   },
 ];
 
@@ -93,7 +108,7 @@ const adminNavigation = [
   },
 ];
 
-export function AppSidebar({ isAdmin }: AppSidebarProps) {
+export function AppSidebar({ isAdmin, showAccuracy }: AppSidebarProps) {
   const t = useTranslations("nav");
   const tc = useTranslations("common");
   const pathname = usePathname();
@@ -198,7 +213,7 @@ export function AppSidebar({ isAdmin }: AppSidebarProps) {
         </p>
 
         <div className="space-y-1">
-          {learnerNavigation.map((item) => {
+          {learnerNavigation.filter((item) => showAccuracy || !ACCURACY_NAV.has(item.name)).map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
             const showBadge =

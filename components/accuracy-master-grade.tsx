@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Loader2, Play, Upload, X } from "lucide-react";
@@ -473,6 +474,20 @@ function CheckCard({
                     </span>
                   ) : (
                     <span className="text-slate-400">{t("mgNotGraded")}</span>
+                  )}
+                  {l.checkNos.length > 0 && (
+                    <span className="ml-2 inline-flex flex-wrap gap-x-2">
+                      {l.checkNos.map((n) => (
+                        <Link
+                          key={n}
+                          href={`/accuracy/compare?check=${n}`}
+                          className="text-xs font-medium text-pd-red hover:underline"
+                          title={t("mgOpenComparison")}
+                        >
+                          {t("mgOpenComparisonShort", { number: n })}
+                        </Link>
+                      ))}
+                    </span>
                   )}
                 </div>
                 <div className="flex min-w-56 items-center gap-2">
