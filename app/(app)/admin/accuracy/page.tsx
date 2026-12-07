@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadItems } from "@/lib/accuracy/admin-data";
 import { CreateAccuracyItemButton } from "@/components/create-accuracy-item-button";
+import { AccuracyMasterImportButton } from "@/components/accuracy-master-import-button";
 import { AccuracyLibraryGrid } from "@/components/accuracy-library-grid";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +46,14 @@ export default async function AccuracyBuilderPage() {
             <Copy size={18} />
             {t("bulkLink")}
           </Link>
+          <AccuracyMasterImportButton
+            checks={items.map((i) => ({
+              id: i.id,
+              title: i.title,
+              detail: [i.sportName, i.roundName, i.categoryName].filter(Boolean).join(" / "),
+              masterFileName: i.masterFileName,
+            }))}
+          />
           <CreateAccuracyItemButton />
         </div>
       </div>
