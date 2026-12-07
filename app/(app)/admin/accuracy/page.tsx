@@ -73,6 +73,7 @@ export default async function AccuracyBuilderPage() {
             categoryName: i.categoryName,
             hasMaster: i.hasMaster,
             hasVideo: Boolean(i.video_url),
+            matchSlug: i.match_slug,
             usedInPaths: i.usedInPaths,
           }))}
         />

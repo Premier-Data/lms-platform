@@ -19,6 +19,7 @@ export type ItemFormValues = {
   round_id: string | null;
   category_id: string | null;
   video_url: string | null;
+  match_slug?: string | null;
 };
 
 const KIND_OPTIONS: { value: Kind; label: string }[] = [
@@ -41,6 +42,7 @@ export function AccuracyItemForm({ item }: { item?: ItemFormValues }) {
   const [roundId, setRoundId] = useState(item?.round_id ?? "");
   const [categoryId, setCategoryId] = useState(item?.category_id ?? "");
   const [videoUrl, setVideoUrl] = useState(item?.video_url ?? "");
+  const [matchSlug, setMatchSlug] = useState(item?.match_slug ?? "");
   const [rounds, setRounds] = useState<Round[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -84,6 +86,8 @@ export function AccuracyItemForm({ item }: { item?: ItemFormValues }) {
         round_id: specific ? roundId || null : null,
         category_id: specific ? categoryId || null : null,
         video_url: videoUrl || null,
+        // Sent only when changed, so items still save before migration 012 adds the column.
+        ...(matchSlug.trim() !== (item?.match_slug ?? "") ? { match_slug: matchSlug.trim() || null } : {}),
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -199,6 +203,17 @@ export function AccuracyItemForm({ item }: { item?: ItemFormValues }) {
           onChange={(e) => setVideoUrl(e.target.value)}
           placeholder="https://video.premierdata.com.au/..."
         />
+      </div>
+      <div>
+        <label className={labelCls}>{t("itemMatchSlug")}</label>
+        <input
+          className={inputCls}
+          value={matchSlug}
+          onChange={(e) => setMatchSlug(e.target.value)}
+          placeholder="pd-815-32797"
+          pattern="pd-[0-9]+-[0-9]+"
+        />
+        <p className="mt-1 text-xs text-slate-500">{t("itemMatchSlugHint")}</p>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex items-center gap-3">

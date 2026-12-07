@@ -51,6 +51,7 @@ export default async function AccuracyItemPage({
               round_id: item.round_id,
               category_id: item.category_id,
               video_url: item.video_url,
+              match_slug: item.match_slug,
             }}
           />
         </div>
@@ -59,6 +60,7 @@ export default async function AccuracyItemPage({
         itemId={item.id}
         fileName={item.masterFileName}
         uploadedAt={item.masterUploadedAt}
+        matchSlug={item.match_slug}
       />
       <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="text-lg font-semibold text-slate-900">Used in learning paths</h2>

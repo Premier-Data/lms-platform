@@ -2,19 +2,28 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FileJson, Loader2, Upload } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { CheckCircle2, CloudDownload, FileJson, Loader2, Upload } from "lucide-react";
 import { ITEM_STATUS_LABEL, itemStatus } from "@/lib/accuracy/items";
 
 export function AccuracyMasterUpload({
   itemId,
   fileName,
   uploadedAt,
+  matchSlug,
 }: {
   itemId: string;
   fileName: string | null;
   uploadedAt: string | null;
+  matchSlug?: string | null;
 }) {
   const router = useRouter();
+  const t = useTranslations("accuracyBuilder");
+  const [slug, setSlug] = useState(matchSlug ?? "");
+  const [sessionId, setSessionId] = useState("");
+  const [fetching, setFetching] = useState(false);
+  const [fetchError, setFetchError] = useState("");
+  const [fetchNote, setFetchNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [statCount, setStatCount] = useState<number | null>(null);
@@ -34,6 +43,31 @@ export function AccuracyMasterUpload({
       return;
     }
     setStatCount(Array.isArray(data.stats) ? (data.stats as string[]).length : null);
+    router.refresh();
+  }
+
+  async function fetchMaster() {
+    setFetching(true);
+    setFetchError("");
+    setFetchNote("");
+    const res = await fetch("/api/admin/accuracy/masters/fetch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item_id: itemId,
+        match_slug: slug.trim() || undefined,
+        session_id: sessionId.trim() || undefined,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setFetching(false);
+    if (!res.ok) {
+      // Shown verbatim: it names every stat combination the converter does not know.
+      setFetchError((data.error as string) ?? t("muFetchFailed"));
+      return;
+    }
+    const count = Array.isArray(data.stats) ? (data.stats as string[]).length : 0;
+    setFetchNote(t("muFetched", { file: String(data.file_name ?? ""), count }));
     router.refresh();
   }
 
@@ -90,6 +124,40 @@ export function AccuracyMasterUpload({
         </p>
       )}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      <div className="mt-5 border-t border-slate-100 pt-4">
+        <h3 className="text-sm font-semibold text-slate-900">{t("muFetchTitle")}</h3>
+        <div className="mt-2 flex flex-wrap items-end gap-3">
+          <label className="text-sm text-slate-700">
+            {t("muMatchSlug")}
+            <input
+              className="mt-1 block w-44 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-pd-red focus:outline-none"
+              value={slug}
+              placeholder="pd-815-32797"
+              onChange={(e) => setSlug(e.target.value)}
+            />
+          </label>
+          <label className="text-sm text-slate-700">
+            {t("muSessionId")}
+            <input
+              className="mt-1 block w-80 max-w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-pd-red focus:outline-none"
+              value={sessionId}
+              onChange={(e) => setSessionId(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={fetchMaster}
+            disabled={fetching || !slug.trim()}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            {fetching ? <Loader2 size={16} className="animate-spin" /> : <CloudDownload size={16} />}
+            {t("muFetch")}
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">{t("muFetchHint")}</p>
+        {fetchNote && <p className="mt-2 text-sm text-green-700">{fetchNote}</p>}
+        {fetchError && <p className="mt-2 whitespace-pre-wrap text-sm text-red-600">{fetchError}</p>}
+      </div>
     </div>
   );
 }

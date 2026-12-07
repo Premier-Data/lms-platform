@@ -24,6 +24,31 @@ const db = vi.hoisted(() => ({
   version: null as number | null,
   versionRow: null as { id: string } | null,
   versionError: null as { message: string } | null,
+  matchSlug: null as string | null,
+  files: [] as Record<string, unknown>[],
+}));
+
+const tool = vi.hoisted(() => ({
+  stored: new Map<string, string>(),
+  saved: [] as [string, string | null][],
+  calls: [] as Record<string, unknown>[],
+  result: null as unknown,
+}));
+
+vi.mock("@/lib/accuracy/coding-tool/fetch-export", () => ({
+  fetchLearnerExport: async (input: Record<string, unknown>) => {
+    tool.calls.push(input);
+    return tool.result;
+  },
+}));
+
+vi.mock("@/lib/accuracy/coder-ids", () => ({
+  loadCoderIds: async (_admin: unknown, ids: string[]) =>
+    new Map(ids.filter((id) => tool.stored.has(id)).map((id) => [id, tool.stored.get(id) as string])),
+  setCoderId: async (_admin: unknown, userId: string, codingUserId: string | null) => {
+    tool.saved.push([userId, codingUserId]);
+    return { ok: true };
+  },
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -45,7 +70,7 @@ function rows(table: string, stepId: string): Record<string, unknown> | null {
     case "path_accuracy_steps":
       return { id: stepId, item_id: `item-${stepId}` };
     case "accuracy_items":
-      return { kind: "specific_stats", sport_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", category_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" };
+      return { kind: "specific_stats", sport_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", category_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", match_slug: db.matchSlug };
     case "accuracy_item_masters":
       return { file_name: "master.json", master_json: aflText, version: db.version };
     case "accuracy_master_versions":
@@ -76,6 +101,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         }),
         insert: (row: Record<string, unknown>) => {
           if (table === "accuracy_results") db.inserted.push(row);
+          if (table === "accuracy_result_files") db.files.push(row);
           return { select: () => ({ single: async () => ({ data: { id: "r1", created_at: "now" }, error: null }) }), error: null };
         },
         delete: () => ({ eq: async () => ({}) }),
@@ -171,5 +197,108 @@ describe("grade route with a category template", () => {
     expect(res.status).toBe(409);
     expect(body.error).toMatch(/different sport/);
     expect(db.inserted).toHaveLength(0);
+  });
+});
+
+const SESSION = "99999999-9999-4999-8999-999999999999";
+
+async function gradeTool(fields: Record<string, string>) {
+  const { POST } = await import("@/app/api/admin/accuracy/grade/route");
+  const fd = new FormData();
+  fd.append("step_id", STEP_R1);
+  fd.append("user_id", LEARNER);
+  fd.append("source", "tool");
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  const res = await POST(new Request("http://localhost/api/admin/accuracy/grade", { method: "POST", body: fd }));
+  return { res, body: (await res.json()) as { result?: { master_total: number }; error?: string } };
+}
+
+describe("grade route with the coding tool as source", () => {
+  beforeEach(() => {
+    db.inserted = [];
+    db.files = [];
+    db.templateSport = SPORT;
+    db.templateCodes = ["kickeffective", "Goal"];
+    db.version = null;
+    db.versionRow = null;
+    db.versionError = null;
+    db.matchSlug = "pd-815-32797";
+    tool.stored = new Map();
+    tool.saved = [];
+    tool.calls = [];
+    tool.result = {
+      ok: true,
+      json: aflText,
+      sessionId: SESSION,
+      sessionName: "Training",
+      userName: "Ann",
+      userId: "analyst-1",
+      official: true,
+      reason: "official",
+    };
+  });
+
+  it("grades the fetched session with the stored coding id and stores the converted json", async () => {
+    tool.stored.set(LEARNER, "analyst-1");
+    const { res, body } = await gradeTool({});
+    expect(res.status).toBe(200);
+    expect(body.result!.master_total).toBeGreaterThan(0);
+    expect(tool.calls[0]).toMatchObject({ matchSlug: "pd-815-32797", codingUserId: "analyst-1", sessionId: null, sportKey: "aussie_rules" });
+    expect(db.inserted[0]).toMatchObject({ learner_file_name: `api:${SESSION}` });
+    expect(db.files[0]).toMatchObject({ learner_json: aflText });
+    expect(tool.saved).toHaveLength(0);
+  });
+
+  it("saves a typed coding id that differs from the stored one", async () => {
+    tool.stored.set(LEARNER, "old-id");
+    const { res } = await gradeTool({ coding_user_id: "analyst-1" });
+    expect(res.status).toBe(200);
+    expect(tool.calls[0]).toMatchObject({ codingUserId: "analyst-1" });
+    expect(tool.saved).toEqual([[LEARNER, "analyst-1"]]);
+  });
+
+  it("grades a pasted session id without a stored coding id", async () => {
+    const { res } = await gradeTool({ session_id: SESSION });
+    expect(res.status).toBe(200);
+    expect(tool.calls[0]).toMatchObject({ sessionId: SESSION, codingUserId: null });
+  });
+
+  it("refuses an item without a match slug", async () => {
+    db.matchSlug = null;
+    const { res, body } = await gradeTool({ coding_user_id: "analyst-1" });
+    expect(res.status).toBe(400);
+    expect(body.error).toBe("This item has no match slug");
+    expect(tool.calls).toHaveLength(0);
+  });
+
+  it("refuses when the learner has no coding id and none was given", async () => {
+    const { res, body } = await gradeTool({});
+    expect(res.status).toBe(400);
+    expect(body.error).toBe("No coding-tool ID stored for this learner");
+    expect(db.inserted).toHaveLength(0);
+  });
+
+  it("passes the unknown-stat message through and stores nothing", async () => {
+    const message =
+      "Unknown coding-tool stat combination(s): Wombat Kick (x1), Shot / Teleported (x2). Add them to the mapping in lib/accuracy/coding-tool/stat-map.ts.";
+    tool.result = { ok: false, status: 422, error: message };
+    const { res, body } = await gradeTool({ coding_user_id: "analyst-1" });
+    expect(res.status).toBe(422);
+    expect(body.error).toBe(message);
+    expect(db.inserted).toHaveLength(0);
+    expect(tool.saved).toHaveLength(0);
+  });
+
+  it("rejects invalid ids before calling the tool", async () => {
+    expect((await gradeTool({ session_id: "../etc" })).res.status).toBe(400);
+    expect((await gradeTool({ coding_user_id: "a/b" })).res.status).toBe(400);
+    expect(tool.calls).toHaveLength(0);
+  });
+
+  it("the file upload path still works and never calls the tool", async () => {
+    const { res } = await grade(STEP_R1);
+    expect(res.status).toBe(200);
+    expect(db.inserted[0]).toMatchObject({ learner_file_name: "learner.json" });
+    expect(tool.calls).toHaveLength(0);
   });
 });

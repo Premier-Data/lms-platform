@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Loader2, Play, Upload, X } from "lucide-react";
+import { CloudDownload, Loader2, Play, Upload, X } from "lucide-react";
 import type { MasterCheck, MasterPath } from "@/lib/accuracy/master-grading";
 import { matchFilesToLearners, runQueue, selectVisibleFilled, type Unmatched } from "@/lib/accuracy/grade-all";
 
@@ -17,6 +17,19 @@ type RowState =
   | { s: "error"; message: string };
 
 type Pending = Unmatched<File> & { id: number };
+
+type ToolMatch = {
+  input: string;
+  codingUserId: string | null;
+  userName: string | null;
+  sessionId: string | null;
+  learnerId: string | null;
+  matchKind: "id" | "name" | "none" | "ambiguous";
+  error?: string;
+};
+
+const SESSION_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOOL_USER_RE = /^[A-Za-z0-9._-]{1,100}$/;
 
 const inputCls =
   "rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-pd-red focus:outline-none";
@@ -55,6 +68,15 @@ export function AccuracyMasterGrade({
   const [summary, setSummary] = useState("");
   const [notice, setNotice] = useState("");
   const pendingId = useRef(0);
+  // Coding tool ids saved during this visit, on top of the ones the page loaded.
+  const [toolIds, setToolIds] = useState<Record<string, string | null>>({});
+  // Per check: learners the tool grade could not run for because they have no coding tool id.
+  const [toolMissing, setToolMissing] = useState<Record<string, string[]>>({});
+  const [toolInput, setToolInput] = useState<Record<string, string>>({});
+  const [toolMatches, setToolMatches] = useState<Record<string, ToolMatch[]>>({});
+
+  const codingIdOf = (l: { id: string; codingUserId?: string | null }) =>
+    l.id in toolIds ? toolIds[l.id] : (l.codingUserId ?? null);
 
   const allChecks = useMemo(() => paths.flatMap((p) => p.checks), [paths]);
   const sports = useMemo(
@@ -159,6 +181,76 @@ export function AccuracyMasterGrade({
       setNotice(t("mgNothingToGrade"));
       return;
     }
+    await runGrades(keys, (k) => {
+      const form = new FormData();
+      form.set("file", files[k]);
+      return form;
+    });
+  }
+
+  // Grades every learner of the check that has a coding tool id; the others are listed for manual entry.
+  async function toolGradeCheck(check: MasterCheck) {
+    const learners = check.learners.filter((l) => !(onlyUngraded && l.graded));
+    const withId = learners.filter((l) => codingIdOf(l));
+    const missing = learners.filter((l) => !codingIdOf(l)).map((l) => l.id);
+    setToolMissing((m) => ({ ...m, [check.stepId]: missing }));
+    if (withId.length === 0) {
+      setNotice(t("mgToolNothing"));
+      return;
+    }
+    await runGrades(
+      withId.map((l) => slotKey(check.stepId, l.id)),
+      () => {
+        const form = new FormData();
+        form.set("source", "tool");
+        return form;
+      }
+    );
+  }
+
+  async function toolGradeOne(check: MasterCheck, userId: string) {
+    const k = slotKey(check.stepId, userId);
+    const value = (toolInput[k] ?? "").trim();
+    const isSession = SESSION_RE.test(value);
+    if (!isSession && !TOOL_USER_RE.test(value)) {
+      setRows((r) => ({ ...r, [k]: { s: "error", message: t("mgToolInvalid") } }));
+      return;
+    }
+    const result = await runGrades([k], () => {
+      const form = new FormData();
+      form.set("source", "tool");
+      form.set(isSession ? "session_id" : "coding_user_id", value);
+      return form;
+    });
+    if (result.ok === 1) {
+      // The grade route stores a typed coding tool id for the learner.
+      if (!isSession) setToolIds((m) => ({ ...m, [userId]: value }));
+      setToolMissing((m) => ({ ...m, [check.stepId]: (m[check.stepId] ?? []).filter((id) => id !== userId) }));
+    }
+  }
+
+  async function lookupToolIds(check: MasterCheck, text: string) {
+    const ids = [...new Set(text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 50);
+    if (ids.length === 0) return;
+    setNotice("");
+    const res = await fetch("/api/admin/accuracy/coding-sessions/match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ step_id: check.stepId, coding_user_ids: ids }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setNotice((data.error as string) ?? t("mgToolLookupFailed"));
+      return;
+    }
+    setToolMatches((m) => ({ ...m, [check.stepId]: (data.results as ToolMatch[]) ?? [] }));
+  }
+
+  function useToolMatch(check: MasterCheck, userId: string, value: string) {
+    setToolInput((m) => ({ ...m, [slotKey(check.stepId, userId)]: value }));
+  }
+
+  async function runGrades(keys: string[], formFor: (k: string) => FormData) {
     setNotice("");
     setSummary("");
     setRunning(true);
@@ -171,11 +263,10 @@ export function AccuracyMasterGrade({
       const [stepId, userId] = k.split(":");
       setRows((r) => ({ ...r, [k]: { s: "grading" } }));
       try {
-        const form = new FormData();
+        const form = formFor(k);
         form.set("step_id", stepId);
         form.set("user_id", userId);
         form.set("tolerance", tolerance);
-        form.set("file", files[k]);
         const res = await fetch("/api/admin/accuracy/grade", { method: "POST", body: form });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error((data.error as string) ?? `HTTP ${res.status}`);
@@ -196,6 +287,7 @@ export function AccuracyMasterGrade({
     setRunning(false);
     setSummary(t("mgSummary", { ok: result.ok, failed: result.failed }));
     router.refresh();
+    return result;
   }
 
   const selectCls = `${inputCls} mt-1 w-full`;
@@ -309,6 +401,17 @@ export function AccuracyMasterGrade({
               onDropCheck={dropOnCheck}
               onAssign={assignPending}
               onDiscard={discardPending}
+              tool={{
+                codingIdOf,
+                missing: toolMissing[c.stepId] ?? [],
+                input: toolInput,
+                matches: toolMatches[c.stepId] ?? [],
+                onGradeAll: toolGradeCheck,
+                onGradeOne: toolGradeOne,
+                onInput: (k, v) => setToolInput((m) => ({ ...m, [k]: v })),
+                onLookup: lookupToolIds,
+                onUse: useToolMatch,
+              }}
             />
           ))}
         </section>
@@ -330,6 +433,7 @@ function CheckCard({
   onDropCheck,
   onAssign,
   onDiscard,
+  tool,
 }: {
   check: MasterCheck;
   files: Record<string, File>;
@@ -343,10 +447,29 @@ function CheckCard({
   onDropCheck: (c: MasterCheck, l: FileList | null) => void;
   onAssign: (c: MasterCheck, id: number, userId: string) => void;
   onDiscard: (stepId: string, id: number) => void;
+  tool: {
+    codingIdOf: (l: { id: string; codingUserId?: string | null }) => string | null;
+    missing: string[];
+    input: Record<string, string>;
+    matches: ToolMatch[];
+    onGradeAll: (c: MasterCheck) => void;
+    onGradeOne: (c: MasterCheck, userId: string) => void;
+    onInput: (key: string, value: string) => void;
+    onLookup: (c: MasterCheck, text: string) => void;
+    onUse: (c: MasterCheck, userId: string, value: string) => void;
+  };
 }) {
   const t = useTranslations("accuracyBuilder");
   const locale = useLocale();
   const [over, setOver] = useState(false);
+  const [lookupText, setLookupText] = useState("");
+  const matchLabel = {
+    id: t("mgToolMatchId"),
+    name: t("mgToolMatchName"),
+    none: t("mgToolMatchNone"),
+    ambiguous: t("mgToolMatchAmbiguous"),
+  } as const;
+  const missingLearners = check.learners.filter((l) => tool.missing.includes(l.id));
   const locked = !check.hasMaster || disabled;
   const reason = {
     none: t("mgReasonNone"),
@@ -370,6 +493,17 @@ function CheckCard({
         >
           {check.hasMaster ? t("mgHasMaster") : t("mgNoMaster")}
         </span>
+        {check.hasMaster && check.learners.length > 0 && (
+          <button
+            type="button"
+            onClick={() => tool.onGradeAll(check)}
+            disabled={locked}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <CloudDownload size={14} />
+            {t("mgToolGradeAll")}
+          </button>
+        )}
       </div>
 
       {!check.hasMaster && <p className="px-5 pt-3 text-sm text-amber-700">{t("mgNoMasterNote")}</p>}
@@ -437,6 +571,84 @@ function CheckCard({
         </div>
       )}
 
+      {missingLearners.length > 0 && (
+        <div className="mx-5 mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+          <p className="text-sm font-medium text-amber-900">{t("mgToolMissingTitle")}</p>
+          <p className="mt-1 text-xs text-amber-800">{t("mgToolMissingHint")}</p>
+          <ul className="mt-2 space-y-2">
+            {missingLearners.map((l) => {
+              const k = slotKey(check.stepId, l.id);
+              return (
+                <li key={l.id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="min-w-40 font-medium text-slate-800">{l.name}</span>
+                  <input
+                    className={`${inputCls} w-72 py-1`}
+                    value={tool.input[k] ?? ""}
+                    placeholder={t("mgToolIdPlaceholder")}
+                    aria-label={t("mgToolIdPlaceholder")}
+                    onChange={(e) => tool.onInput(k, e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => tool.onGradeOne(check, l.id)}
+                    disabled={locked || !(tool.input[k] ?? "").trim()}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {t("mgToolGradeOne")}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-3 border-t border-amber-200 pt-3">
+            <label className="text-xs font-medium text-amber-900" htmlFor={`lookup-${check.stepId}`}>
+              {t("mgToolLookupLabel")}
+            </label>
+            <div className="mt-1 flex flex-wrap items-start gap-2">
+              <textarea
+                id={`lookup-${check.stepId}`}
+                className={`${inputCls} h-16 w-72 py-1`}
+                value={lookupText}
+                onChange={(e) => setLookupText(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={() => tool.onLookup(check, lookupText)}
+                disabled={locked || !lookupText.trim()}
+                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
+              >
+                {t("mgToolLookup")}
+              </button>
+            </div>
+            {tool.matches.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs">
+                {tool.matches.map((m) => {
+                  const target = m.learnerId ? missingLearners.find((l) => l.id === m.learnerId) : undefined;
+                  return (
+                    <li key={m.input} className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-slate-800">{m.userName ?? m.codingUserId ?? m.input}</span>
+                      <span className="text-slate-500">{m.input}</span>
+                      <span className="text-slate-600">
+                        {m.error ?? (m.sessionId ? matchLabel[m.matchKind] : t("mgToolNoSession"))}
+                      </span>
+                      {target && m.sessionId && (
+                        <button
+                          type="button"
+                          onClick={() => tool.onUse(check, target.id, m.codingUserId ?? m.input)}
+                          className="text-pd-red underline"
+                        >
+                          {t("mgToolUse", { name: target.name })}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
       {check.learners.length === 0 ? (
         <p className="px-5 py-4 text-sm text-slate-400">{t("mgNoLearners")}</p>
       ) : (
@@ -463,6 +675,9 @@ function CheckCard({
                 <div className="min-w-48 flex-1">
                   <p className="font-medium text-slate-900">{l.name}</p>
                   {l.email && l.email !== l.name && <p className="text-xs text-slate-500">{l.email}</p>}
+                  {tool.codingIdOf(l) && (
+                    <p className="text-xs text-slate-400">{t("mgToolCodingId", { id: tool.codingIdOf(l) as string })}</p>
+                  )}
                 </div>
                 <div className="min-w-40 text-slate-600">
                   {l.graded && l.accuracy !== null && l.gradedAt ? (
