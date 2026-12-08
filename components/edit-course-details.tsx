@@ -162,7 +162,7 @@ export function EditCourseDetails({
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div
-            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+            className="flex max-h-[90vh] max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
             onBlur={() => void autosave.flush()}
           >
             <div className="flex shrink-0 items-center justify-between border-b border-slate-200 p-6">
@@ -177,9 +177,10 @@ export function EditCourseDetails({
               </button>
             </div>
 
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <fieldset
               disabled={!categoriesDone}
-              className="min-w-0 flex-1 space-y-4 overflow-y-auto border-0 p-6"
+              className="min-w-0 space-y-4 border-0 p-6"
             >
               <div>
                 <label className="block text-sm font-medium text-slate-700">
@@ -246,6 +247,7 @@ export function EditCourseDetails({
               </div>
 
             </fieldset>
+            </div>
 
             <div className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-200 p-6">
               <AutosaveStatus
