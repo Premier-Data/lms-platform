@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { CheckCircle2, CloudDownload, FileJson, Loader2, Upload } from "lucide-react";
@@ -28,6 +28,44 @@ export function AccuracyMasterUpload({
   const [error, setError] = useState("");
   const [statCount, setStatCount] = useState<number | null>(null);
   const status = itemStatus(fileName !== null);
+  // "Master from SportsCode XML (per-stat windows)": off grades start = end, on grades start..start+window per stat.
+  const [xmlWindow, setXmlWindow] = useState(false);
+  const [windowBusy, setWindowBusy] = useState(false);
+  const [windowNote, setWindowNote] = useState("");
+
+  useEffect(() => {
+    if (!fileName) return;
+    let live = true;
+    fetch(`/api/admin/accuracy/masters/xml-window?item_id=${itemId}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (live && typeof d.xmlWindow === "boolean") setXmlWindow(d.xmlWindow);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [itemId, fileName, uploadedAt]);
+
+  async function toggleWindow(enabled: boolean) {
+    setWindowBusy(true);
+    setError("");
+    setWindowNote("");
+    const res = await fetch("/api/admin/accuracy/masters/xml-window", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ item_id: itemId, enabled }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setWindowBusy(false);
+    if (!res.ok) {
+      setError((data.error as string) ?? "Could not change the setting");
+      return;
+    }
+    setXmlWindow(enabled);
+    setWindowNote(data.changed ? "Saved as a new master version. Regrade stored results to apply it to them." : "");
+    router.refresh();
+  }
 
   async function upload(file: File) {
     setBusy(true);
@@ -35,6 +73,7 @@ export function AccuracyMasterUpload({
     const fd = new FormData();
     fd.append("item_id", itemId);
     fd.append("file", file);
+    fd.append("xml_window", xmlWindow ? "true" : "false");
     const res = await fetch("/api/admin/accuracy/items", { method: "POST", body: fd });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
@@ -50,16 +89,28 @@ export function AccuracyMasterUpload({
     setFetching(true);
     setFetchError("");
     setFetchNote("");
-    const res = await fetch("/api/admin/accuracy/masters/fetch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        item_id: itemId,
-        match_slug: slug.trim() || undefined,
-        session_id: sessionId.trim() || undefined,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
+    const send = (confirmReplace: boolean) =>
+      fetch("/api/admin/accuracy/masters/fetch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_id: itemId,
+          match_slug: slug.trim() || undefined,
+          session_id: sessionId.trim() || undefined,
+          confirm_replace: confirmReplace || undefined,
+        }),
+      });
+    let res = await send(false);
+    let data = await res.json().catch(() => ({}));
+    // An existing master is replaced only after the admin confirms.
+    if (res.status === 409 && data.will_replace) {
+      if (!window.confirm(t("muReplaceConfirm", { file: String(data.current_file ?? "") }))) {
+        setFetching(false);
+        return;
+      }
+      res = await send(true);
+      data = await res.json().catch(() => ({}));
+    }
     setFetching(false);
     if (!res.ok) {
       // Shown verbatim: it names every stat combination the converter does not know.
@@ -123,6 +174,22 @@ export function AccuracyMasterUpload({
           Replacing the master affects future grading only. Past results are kept as recorded.
         </p>
       )}
+      <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={xmlWindow}
+          disabled={windowBusy || busy}
+          onChange={(e) => (fileName ? void toggleWindow(e.target.checked) : setXmlWindow(e.target.checked))}
+        />
+        <span>
+          Master from SportsCode XML (per-stat windows)
+          <span className="block text-xs text-slate-500">
+            Leave off unless this JSON was converted from SportsCode XML. On grades each event from its start to start + 10s, as the dashboard does for XML masters.
+          </span>
+        </span>
+      </label>
+      {windowNote && <p className="mt-1 text-xs text-green-700">{windowNote}</p>}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-5 border-t border-slate-100 pt-4">
         <h3 className="text-sm font-semibold text-slate-900">{t("muFetchTitle")}</h3>

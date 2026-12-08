@@ -3,6 +3,7 @@
 // role client. If the accuracy tables do not exist the queries return no data
 // and paths behave as course-only paths.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { whenLive } from "./live-results";
 import { evaluateLearnerPath, type LearnerPath } from "./learner-paths";
 
 export async function loadLearnerPaths(
@@ -49,11 +50,15 @@ export async function loadLearnerPaths(
   const [{ data: results }, { data: progress }] =
     stepIds.length > 0
       ? await Promise.all([
-          supabase
-            .from("accuracy_results")
-            .select("id, step_id, created_at, accuracy")
-            .eq("user_id", userId)
-            .in("step_id", stepIds),
+          // A deleted check does not count (see live-results.ts).
+          whenLive((live) => {
+            const q = supabase
+              .from("accuracy_results")
+              .select("id, step_id, created_at, accuracy")
+              .eq("user_id", userId)
+              .in("step_id", stepIds);
+            return live ? q.is("deleted_at", null) : q;
+          }),
           supabase
             .from("path_step_progress")
             .select("step_id, signed_off_at, cleared_at")

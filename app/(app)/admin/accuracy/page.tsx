@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadItems } from "@/lib/accuracy/admin-data";
 import { CreateAccuracyItemButton } from "@/components/create-accuracy-item-button";
 import { AccuracyMasterImportButton } from "@/components/accuracy-master-import-button";
+import { AccuracyXmlWindowBackfill } from "@/components/accuracy-xml-window-backfill";
 import { AccuracyLibraryGrid } from "@/components/accuracy-library-grid";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,7 @@ export default async function AccuracyBuilderPage() {
               masterFileName: i.masterFileName,
             }))}
           />
+          <AccuracyXmlWindowBackfill />
           <CreateAccuracyItemButton />
         </div>
       </div>

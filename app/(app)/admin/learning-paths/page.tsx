@@ -5,6 +5,10 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { NotifyModal } from "@/components/notify-modal";
 import {
+  CollapsibleGroup,
+  CollapsibleSection,
+} from "@/components/collapsible-section";
+import {
   Loader2,
   Plus,
   Pencil,
@@ -379,6 +383,10 @@ export default function LearningPathsPage() {
         </div>
       ) : (
         <div className="space-y-4">
+        <CollapsibleGroup
+          storageKey="admin-learning-paths-open"
+          ids={paths.map((p) => p.id)}
+        >
           {paths.map((path) => {
             const courseNames = path.courses.map((pc) => {
               const c = Array.isArray(pc.courses)
@@ -397,94 +405,38 @@ export default function LearningPathsPage() {
             );
             const summary = summarizeSteps(steps);
 
-            return (
-              <div
-                key={path.id}
-                className="rounded-2xl border border-slate-200 bg-white p-6"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold text-slate-900">
-                      {path.title}
-                    </h3>
-                    {path.description && (
-                      <p className="mt-1 text-sm text-slate-500">
-                        {path.description}
-                      </p>
-                    )}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {listItems.map((it) => {
-                        if (it.type === "course") {
-                          return (
-                            <span
-                              key={it.key}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
-                            >
-                              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-pd-red text-[10px] font-bold text-white">
-                                {it.n}
-                              </span>
-                              {it.course}
-                            </span>
-                          );
-                        }
-                        const s = it.step;
-                        const style = STEP_STYLE[s.kind];
-                        const Icon = style.icon;
-                        const where = [
-                          s.round_name,
-                          s.category_name,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ");
-                        return (
-                          <span
-                            key={it.key}
-                            title={[ta(s.kind), where].filter(Boolean).join(" · ")}
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${style.chip}`}
-                          >
-                            <span
-                              className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold text-white ${style.badge}`}
-                            >
-                              {it.n}
-                            </span>
-                            <Icon size={12} />
-                            {s.title}
-                            {s.has_master === false && (
-                              <span
-                                title={ta("noMasterTip")}
-                                className="rounded bg-white/70 px-1 text-[10px] font-semibold uppercase text-slate-500"
-                              >
-                                {ta("noMaster")}
-                              </span>
-                            )}
-                          </span>
-                        );
-                      })}
-                    </div>
-                    {summary.total > 0 && (
-                      <p className="mt-2 text-xs text-slate-500">
-                        {ta("listSummary", { count: summary.total })} (
-                        {summary.byKind
-                          .map(
-                            (k) =>
-                              `${k.count} ${ta(k.kind).toLowerCase()}`
-                          )
-                          .join(", ")}
-                        )
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => openAssignedList(path)}
-                      disabled={path.assignment_count === 0}
-                      className="mt-3 text-xs font-medium text-slate-500 underline-offset-2 transition hover:text-pd-red hover:underline disabled:cursor-default disabled:text-slate-400 disabled:no-underline"
-                    >
-                      {path.assignment_count} user
-                      {path.assignment_count !== 1 ? "s" : ""} assigned
-                    </button>
-                  </div>
+            const courseItems = listItems.filter(
+              (it): it is Extract<typeof it, { type: "course" }> =>
+                it.type === "course"
+            );
+            const stepItems = listItems.filter(
+              (it): it is Extract<typeof it, { type: "step" }> =>
+                it.type === "step"
+            );
+            // Accuracy steps grouped by round, keeping path order.
+            const stepGroups: { name: string; items: typeof stepItems }[] = [];
+            for (const it of stepItems) {
+              const name = it.step.round_name || "Other";
+              const g = stepGroups.find((x) => x.name === name);
+              if (g) g.items.push(it);
+              else stepGroups.push({ name, items: [it] });
+            }
+            const countText = [
+              `${courseItems.length} course${courseItems.length !== 1 ? "s" : ""}`,
+              `${summary.total} accuracy step${summary.total !== 1 ? "s" : ""}`,
+              `${path.assignment_count} user${path.assignment_count !== 1 ? "s" : ""} assigned`,
+            ].join(" \u00B7 ");
 
-                  <div className="flex items-center gap-2">
+            return (
+              <CollapsibleSection
+                key={path.id}
+                id={path.id}
+                defaultOpen={false}
+                title={path.title}
+                subtitle={path.description}
+                summary={countText}
+                actions={
+                  <>
                     <button
                       onClick={() => openAssign(path)}
                       className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-pd-red transition hover:bg-pd-red/5"
@@ -507,24 +459,132 @@ export default function LearningPathsPage() {
                     </button>
                     <button
                       onClick={() => openEdit(path)}
+                      aria-label={`Edit ${path.title}`}
                       className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                     >
                       <Pencil size={16} />
                     </button>
                     <button
                       onClick={() => setDeletePath(path)}
+                      aria-label={`Delete ${path.title}`}
                       className="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
                     >
                       <Trash2 size={16} />
                     </button>
-                  </div>
+                  </>
+                }
+              >
+                <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                  {summary.total > 0 && (
+                    <span>
+                      {ta("listSummary", { count: summary.total })} (
+                      {summary.byKind
+                        .map((k) => `${k.count} ${ta(k.kind).toLowerCase()}`)
+                        .join(", ")}
+                      )
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openAssignedList(path)}
+                    disabled={path.assignment_count === 0}
+                    className="font-medium text-slate-500 underline-offset-2 transition hover:text-pd-red hover:underline disabled:cursor-default disabled:text-slate-400 disabled:no-underline"
+                  >
+                    {path.assignment_count} user
+                    {path.assignment_count !== 1 ? "s" : ""} assigned
+                  </button>
                 </div>
-              </div>
+
+                {listItems.length === 0 ? (
+                  <p className="text-sm text-slate-400">
+                    No courses or accuracy steps in this path yet.
+                  </p>
+                ) : (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    {courseItems.length > 0 && (
+                      <div className="rounded-xl border border-slate-200 bg-white p-4">
+                        <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Courses ({courseItems.length})
+                        </h4>
+                        <ol className="space-y-1">
+                          {courseItems.map((it) => (
+                            <li
+                              key={it.key}
+                              className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-slate-800 hover:bg-slate-50"
+                            >
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-pd-red text-[11px] font-bold text-white">
+                                {it.n}
+                              </span>
+                              {it.course}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                    {stepItems.length > 0 && (
+                      <div className="rounded-xl border border-slate-200 bg-white p-4">
+                        <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Accuracy steps ({stepItems.length})
+                        </h4>
+                        <div className="space-y-3">
+                          {stepGroups.map((g) => (
+                            <div key={g.name}>
+                              <p className="mb-1 text-xs font-semibold text-slate-600">
+                                {g.name}{" "}
+                                <span className="font-normal text-slate-400">
+                                  ({g.items.length})
+                                </span>
+                              </p>
+                              <ol className="space-y-1">
+                                {g.items.map((it) => {
+                                  const s = it.step;
+                                  const style = STEP_STYLE[s.kind];
+                                  const Icon = style.icon;
+                                  return (
+                                    <li
+                                      key={it.key}
+                                      title={[ta(s.kind), s.round_name, s.category_name]
+                                        .filter(Boolean)
+                                        .join(" \u00B7 ")}
+                                      className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm text-slate-800 hover:bg-slate-50"
+                                    >
+                                      <span
+                                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${style.badge}`}
+                                      >
+                                        {it.n}
+                                      </span>
+                                      <Icon
+                                        size={13}
+                                        className="shrink-0 text-slate-400"
+                                      />
+                                      <span className="min-w-0 flex-1 truncate">
+                                        {s.title}
+                                      </span>
+                                      {s.has_master === false && (
+                                        <span
+                                          title={ta("noMasterTip")}
+                                          className="shrink-0 rounded bg-slate-100 px-1 text-[10px] font-semibold uppercase text-slate-500"
+                                        >
+                                          {ta("noMaster")}
+                                        </span>
+                                      )}
+                                    </li>
+                                  );
+                                })}
+                              </ol>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CollapsibleSection>
             );
           })}
+        </CollapsibleGroup>
         </div>
       )}
-
       {/* Create/Edit Modal */}
       {showEditor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

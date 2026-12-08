@@ -22,11 +22,12 @@ const load = (user: string, extra: any = {}) => {
 };
 
 describe("loadHistory", () => {
-  it("a learner sees only their own attempts, newest first, with attempt numbers", async () => {
+  it("a learner sees only their own attempts, newest first", async () => {
     const r = await load(L1);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.body.rows.map((x) => [x.check_no, x.attempt_no])).toEqual([[1037, 2], [1035, 1]]);
+    expect(r.body.rows.map((x) => x.check_no)).toEqual([1037, 1035]);
+    expect(r.body.deleteReady).toBe(true);
     expect(r.body.total).toBe(2);
     expect(r.body.rows[0]).toMatchObject({ learner_name: "Lee Learner", item_title: "Round 1 - Offensive", sport: "football", category: "specific_stats", template_name: "Offensive", stale: false });
   });

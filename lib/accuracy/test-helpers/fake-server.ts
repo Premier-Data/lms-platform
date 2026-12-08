@@ -49,7 +49,7 @@ export function installFakeServer(db: FakeDb, userId: string) {
     }
     if (path === "/api/accuracy/disputes" && method === "GET") {
       if (url.searchParams.has("check_no")) {
-        const r = await loadDisputesForCheck({ session: deps.session, checkNo: Number(url.searchParams.get("check_no")) });
+        const r = await loadDisputesForCheck({ session: deps.session, checkNo: Number(url.searchParams.get("check_no")), isAdmin: deps.viewer.isAdmin });
         return r.ok ? json(200, { disputes: r.disputes }) : json(500, { error: r.error });
       }
       const r = await loadDisputes({

@@ -5,7 +5,19 @@ import type { HistoryRow } from "./load-history";
 
 export type SportFilter = "all" | "afl" | "football";
 export type KindFilter = "all" | "specific_stats" | "golden_accuracy" | "practice";
-export type SortKey = "date" | "score" | "learner" | "check";
+export type CategoryFilter = "all" | "full_game" | "specific_stats" | "golden_accuracy" | "none";
+export type SortKey =
+  | "date"
+  | "score"
+  | "learner"
+  | "check"
+  | "checkNo"
+  | "match"
+  | "analyst"
+  | "category"
+  | "ovr"
+  | "exactMaster"
+  | "disputes";
 
 export type HistoryFilters = {
   learner: string;
@@ -14,9 +26,11 @@ export type HistoryFilters = {
   week: string;
   kind: KindFilter;
   search: string;
+  /** "none" keeps only checks without a category. */
+  category: CategoryFilter;
 };
 
-export const NO_FILTERS: HistoryFilters = { learner: "all", sport: "all", week: "all", kind: "all", search: "" };
+export const NO_FILTERS: HistoryFilters = { learner: "all", sport: "all", week: "all", kind: "all", search: "", category: "all" };
 
 export function filterHistory(rows: HistoryRow[], f: HistoryFilters): HistoryRow[] {
   const q = f.search.trim().toLowerCase();
@@ -24,6 +38,7 @@ export function filterHistory(rows: HistoryRow[], f: HistoryFilters): HistoryRow
     if (f.learner !== "all" && r.learner_id !== f.learner) return false;
     if (f.sport !== "all" && r.sport !== f.sport) return false;
     if (f.kind !== "all" && r.kind !== f.kind) return false;
+    if (f.category === "none" ? r.category != null : f.category !== "all" && r.category !== f.category) return false;
     if (f.week !== "all" && fridayWeekKey(r.created_at) !== f.week) return false;
     if (q && !`${r.item_title} ${r.round_name ?? ""} ${r.template_name ?? ""}`.toLowerCase().includes(q)) return false;
     return true;
@@ -41,7 +56,20 @@ export function sortHistory(rows: HistoryRow[], key: SortKey, dir: "asc" | "desc
       case "learner":
         return r.learner_name.toLowerCase();
       case "check":
+      case "match":
         return r.item_title.toLowerCase();
+      case "checkNo":
+        return r.check_no;
+      case "analyst":
+        return r.learner_name.toLowerCase();
+      case "category":
+        return r.category ?? "";
+      case "ovr":
+        return r.accuracy;
+      case "exactMaster":
+        return r.master_total > 0 ? r.exact / r.master_total : -1;
+      case "disputes":
+        return r.open_disputes;
     }
   };
   return [...rows].sort((a, b) => {
@@ -74,3 +102,4 @@ export function chartPoints(rows: HistoryRow[], label: (r: HistoryRow) => string
 export function attemptsOf(rows: HistoryRow[], learnerId: string, itemId: string): HistoryRow[] {
   return rows.filter((r) => r.learner_id === learnerId && r.item_id === itemId);
 }
+

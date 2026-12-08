@@ -39,7 +39,10 @@ export function computeMasterEdits(base: Instance[], edited: Instance[], catalog
     const old = baseById.get(inst.id);
     if (!old) {
       const code = codeFor(inst.stat, catalog);
-      const [native] = instancesToNativeStatEvents([inst]);
+      // endRelativeTime is left out: the stored master keeps its shape, and its window comes from
+      // the master's marker or download-pair rule, like every other stored event.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { endRelativeTime, ...native } = instancesToNativeStatEvents([inst])[0];
       added.push({
         ...native,
         uid: inst.id,

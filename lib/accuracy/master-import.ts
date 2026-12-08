@@ -8,6 +8,8 @@ export type RowInput = {
   text: string;
   /** The admin ticked "replace" for this row. Needed before an existing master is overwritten. */
   confirmReplace?: boolean;
+  /** Mark the master "from SportsCode XML (per-stat windows)". Left out keeps the file as it is. */
+  xmlWindow?: boolean;
 };
 export type RowOutcome = {
   itemId: string;

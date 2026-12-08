@@ -17,6 +17,8 @@ export type ItemFields = {
   video_url: string | null;
   /** Coding tool fixture id (pd-<n>-<n>). Only present when the input carried the key. */
   match_slug?: string | null;
+  /** Premier Data Coder fixture ID (API uid). Only present when the input carried the key. */
+  fixture_uid?: number | null;
 };
 
 const MATCH_SLUG_RE = /^pd-\d+-\d+$/;
@@ -70,6 +72,18 @@ export function cleanItemInput(
       return { ok: false, error: "Match slug must look like pd-815-32797" };
     }
     fields.match_slug = raw || null;
+  }
+  if ("fixture_uid" in input) {
+    const v = input.fixture_uid;
+    const blank = v == null || (typeof v === "string" && v.trim() === "");
+    if (blank) fields.fixture_uid = null;
+    else {
+      const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : NaN;
+      if (!Number.isInteger(n) || n <= 0 || n > 2_147_483_647) {
+        return { ok: false, error: "Fixture ID must be a positive whole number" };
+      }
+      fields.fixture_uid = n;
+    }
   }
   return { ok: true, fields };
 }

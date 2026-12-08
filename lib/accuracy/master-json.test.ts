@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
+import { hasXmlWindowMarker } from "./compare/grade";
 import { parseMasterJson } from "./master-json";
 
 const fixture = readFileSync(
@@ -51,5 +52,20 @@ describe("parseMasterJson", () => {
   it("without a sport the list of labels is unchanged", () => {
     const r = parseMasterJson(fixture);
     expect(r.ok && r.stats).toContain("Carries");
+  });
+
+  it("keeps the file as uploaded by default and sets or clears the XML window marker on request", () => {
+    const plain = parseMasterJson(fixture);
+    expect(plain.ok && hasXmlWindowMarker(plain.json)).toBe(false);
+    const on = parseMasterJson(fixture, null, { xmlWindow: true });
+    expect(on.ok && hasXmlWindowMarker(on.json)).toBe(true);
+    if (on.ok) {
+      expect(on.eventCount).toBe(2337);
+      // An upload that carries the marker keeps it unless the admin says otherwise.
+      const kept = parseMasterJson(on.json);
+      expect(kept.ok && hasXmlWindowMarker(kept.json)).toBe(true);
+      const off = parseMasterJson(on.json, null, { xmlWindow: false });
+      expect(off.ok && hasXmlWindowMarker(off.json)).toBe(false);
+    }
   });
 });

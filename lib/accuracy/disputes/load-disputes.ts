@@ -6,6 +6,7 @@ import type { Viewer } from "../auth";
 import type { CheckMeta } from "../compare-data/types";
 import { payloadCategory, payloadSport } from "../compare-data/payload-map";
 import { displayNameMap } from "../display-name";
+import { whenLive } from "../live-results";
 import { archiveCutoffIso } from "./archive-cutoff";
 import { DISPUTE_COLUMNS, toDisputeDto, type DisputeDto, type DisputeRow } from "./dispute-dto";
 
@@ -143,7 +144,17 @@ export async function loadDisputes(opts: {
     console.error("load disputes failed", error);
     return { ok: false, error: "Could not load disputes" };
   }
-  const rows = (data ?? []) as unknown as DisputeRow[];
+  let rows = (data ?? []) as unknown as DisputeRow[];
+  if (!opts.viewer.isAdmin && rows.length > 0) {
+    // A learner does not see disputes on a check an admin deleted.
+    const ids = [...new Set(rows.map((d) => d.result_id))];
+    const { data: live } = await whenLive((on) => {
+      const q = opts.admin.from("accuracy_results").select("id").in("id", ids);
+      return on ? q.is("deleted_at", null) : q;
+    });
+    const liveIds = new Set(((live ?? []) as { id: string }[]).map((r) => r.id));
+    rows = rows.filter((d) => liveIds.has(d.result_id));
+  }
   const hasMore = rows.length > pageSize;
   const pageRows = rows.slice(0, pageSize);
   const { metas, checkNoById } = await loadChecksMeta(opts.admin, [...new Set(pageRows.map((d) => d.result_id))]);
@@ -163,12 +174,13 @@ export async function loadDisputes(opts: {
 export async function loadDisputesForCheck(opts: {
   session: SupabaseClient;
   checkNo: number;
+  /** Admins can still read the disputes of a deleted check; everyone else gets none. */
+  isAdmin?: boolean;
 }): Promise<{ ok: true; disputes: DisputeDto[] } | { ok: false; error: string }> {
-  const { data: result, error: rErr } = await opts.session
-    .from("accuracy_results")
-    .select("id")
-    .eq("check_no", opts.checkNo)
-    .maybeSingle();
+  const { data: result, error: rErr } = await whenLive((live) => {
+    const q = opts.session.from("accuracy_results").select("id").eq("check_no", opts.checkNo);
+    return (live && !opts.isAdmin ? q.is("deleted_at", null) : q).maybeSingle();
+  });
   if (rErr) {
     console.error("load disputes for check failed", rErr);
     return { ok: false, error: "Could not load disputes" };

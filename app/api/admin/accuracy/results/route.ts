@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/accuracy/structure";
+import { whenLive } from "@/lib/accuracy/live-results";
 
 async function verifyAdmin() {
   const supabase = await createClient();
@@ -52,12 +53,11 @@ export async function GET(request: Request) {
     return bad("step_id and user_id are required");
   }
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("accuracy_results")
-    .select(RESULT_COLUMNS)
-    .eq("step_id", stepId)
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+  // Deleted checks are not attempts any more (see live-results.ts).
+  const { data, error } = await whenLive((live) => {
+    const q = admin.from("accuracy_results").select(RESULT_COLUMNS).eq("step_id", stepId).eq("user_id", userId);
+    return (live ? q.is("deleted_at", null) : q).order("created_at", { ascending: false });
+  });
   if (error) return bad(error.message, 500);
   return NextResponse.json({ results: data ?? [] });
 }

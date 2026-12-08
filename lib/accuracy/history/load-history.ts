@@ -3,11 +3,13 @@
 // the admin client for rows the session client already returned.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Viewer } from "../auth";
-import { payloadCategory, payloadSport, type PayloadCategory, type PayloadSport } from "../compare-data/payload-map";
+import { payloadCategory, payloadSport, type PayloadSport } from "../compare-data/payload-map";
 import { displayNameMap } from "../display-name";
 import { archiveCutoffIso } from "../disputes/archive-cutoff";
 
 export const HISTORY_MAX_LIMIT = 500;
+export const HISTORY_CATEGORIES = ["full_game", "specific_stats", "golden_accuracy"] as const;
+export type HistoryCategory = (typeof HISTORY_CATEGORIES)[number];
 
 export type HistoryRow = {
   check_no: number;
@@ -22,18 +24,28 @@ export type HistoryRow = {
   item_title: string;
   /** accuracy_items.kind: specific_stats, golden_accuracy or practice. */
   kind: string;
-  category: PayloadCategory;
+  /** The per-check override, else the category of the item; null when there is none (practice). */
+  category: HistoryCategory | null;
   sport: PayloadSport;
   sport_name: string | null;
   round_name: string | null;
   template_name: string | null;
-  /** 1 for the first attempt of this learner on this step. */
-  attempt_no: number;
   open_disputes: number;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  /** profiles.location of the learner. Admin viewers only, else null. */
+  learner_location: string | null;
   stale: boolean;
 };
 
-export type HistoryPage = { rows: HistoryRow[]; total: number; limit: number; offset: number };
+export type HistoryPage = {
+  rows: HistoryRow[];
+  total: number;
+  limit: number;
+  offset: number;
+  /** False while migration 013 is not applied: delete, restore and category are unavailable. */
+  deleteReady: boolean;
+};
 
 type ResultRow = {
   id: string;
@@ -49,10 +61,20 @@ type ResultRow = {
   template_id: string | null;
   master_version_id: string | null;
   graded_with_version: number | null;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  category?: string | null;
 };
 
-const COLUMNS =
+const BASE_COLUMNS =
   "id, check_no, step_id, user_id, created_at, accuracy, master_total, analyst_total, exact, sport_id, template_id, master_version_id, graded_with_version";
+// Columns added by migration 013.
+const COLUMNS = `${BASE_COLUMNS}, deleted_at, deleted_by, category`;
+const isCategory = (v: unknown): v is HistoryCategory => (HISTORY_CATEGORIES as readonly unknown[]).includes(v);
+/** True when Supabase says a migration 013 column does not exist yet. */
+function missingColumn(error: { code?: string; message?: string }): boolean {
+  return error.code === "42703" || /deleted_at|deleted_by|category/.test(error.message ?? "");
+}
 
 export type BuildCtx = {
   names: Map<string, string>;
@@ -61,14 +83,12 @@ export type BuildCtx = {
   sports: Map<string, { key: string; name: string }>;
   rounds: Map<string, string>;
   templates: Map<string, string>;
-  /** step id + user id to the created_at of each attempt, oldest first. */
-  attemptsByPair: Map<string, string[]>;
   openByResult: Map<string, number>;
   currentVersion: Map<string, number>;
+  locations?: Map<string, string>;
   isAdmin: boolean;
 };
 
-export const pairKey = (stepId: string, userId: string) => `${stepId}|${userId}`;
 
 /** Pure: rows with names and details. */
 export function buildHistory(rows: (ResultRow)[], ctx: BuildCtx): HistoryRow[] {
@@ -76,8 +96,6 @@ export function buildHistory(rows: (ResultRow)[], ctx: BuildCtx): HistoryRow[] {
     const itemId = ctx.stepItem.get(r.step_id) ?? "";
     const item = ctx.items.get(itemId);
     const sport = ctx.sports.get((r.sport_id ?? item?.sport_id) ?? "");
-    const attempts = ctx.attemptsByPair.get(pairKey(r.step_id, r.user_id)) ?? [];
-    const idx = attempts.indexOf(r.created_at);
     const current = ctx.currentVersion.get(itemId);
     return {
       check_no: r.check_no,
@@ -91,13 +109,15 @@ export function buildHistory(rows: (ResultRow)[], ctx: BuildCtx): HistoryRow[] {
       item_id: itemId,
       item_title: item?.title ?? "",
       kind: item?.kind ?? "",
-      category: payloadCategory(item?.kind),
+      category: isCategory(r.category) ? r.category : payloadCategory(item?.kind),
       sport: payloadSport(sport?.key),
       sport_name: sport?.name ?? null,
       round_name: item?.round_id ? (ctx.rounds.get(item.round_id) ?? null) : null,
       template_name: ctx.templates.get(r.template_id ?? item?.category_id ?? "") ?? null,
-      attempt_no: idx >= 0 ? idx + 1 : 1,
       open_disputes: ctx.openByResult.get(r.id) ?? 0,
+      deleted_at: r.deleted_at ?? null,
+      deleted_by: r.deleted_by ?? null,
+      learner_location: ctx.isAdmin ? (ctx.locations?.get(r.user_id) ?? null) : null,
       stale: ctx.isAdmin && (r.master_version_id == null || (current != null && r.graded_with_version !== current)),
     };
   });
@@ -110,14 +130,32 @@ export async function loadHistory(opts: {
   learnerId?: string | null;
   limit?: number;
   offset?: number;
+  /** true lists deleted checks instead of live ones. Admin only. */
+  deleted?: boolean;
   now?: Date;
 }): Promise<{ ok: true; body: HistoryPage } | { ok: false; error: string }> {
   const { session, admin, viewer } = opts;
   const limit = Math.min(Math.max(Math.floor(opts.limit ?? HISTORY_MAX_LIMIT), 1), HISTORY_MAX_LIMIT);
   const offset = Math.max(Math.floor(opts.offset ?? 0), 0);
-  let q = session.from("accuracy_results").select(COLUMNS, { count: "exact" });
-  if (opts.learnerId && viewer.isAdmin) q = q.eq("user_id", opts.learnerId);
-  const { data, error, count } = await q.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+  const wantDeleted = opts.deleted === true;
+  if (wantDeleted && !viewer.isAdmin) return { ok: false, error: "Forbidden" };
+  const run = (cols: string, withDeleteColumns: boolean) => {
+    let q = session.from("accuracy_results").select(cols, { count: "exact" });
+    if (withDeleteColumns) q = wantDeleted ? q.not("deleted_at", "is", null) : q.is("deleted_at", null);
+    if (opts.learnerId && viewer.isAdmin) q = q.eq("user_id", opts.learnerId);
+    return q.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+  };
+  let deleteReady = true;
+  let { data, error, count } = await run(COLUMNS, true);
+  if (error && missingColumn(error)) {
+    // Migration 013 is not applied yet: list without the new columns.
+    deleteReady = false;
+    ({ data, error, count } = await run(BASE_COLUMNS, false));
+    if (wantDeleted && !error) {
+      data = [];
+      count = 0;
+    }
+  }
   if (error) {
     console.error("load history failed", error);
     return { ok: false, error: "Could not load the history" };
@@ -127,12 +165,9 @@ export async function loadHistory(opts: {
   const userIds = [...new Set(rows.map((r) => r.user_id))];
   const resultIds = rows.map((r) => r.id);
 
-  const [{ data: steps }, names, { data: pairRows }, { data: disputes }] = await Promise.all([
+  const [{ data: steps }, names, { data: disputes }, { data: profileRows }] = await Promise.all([
     stepIds.length ? admin.from("path_accuracy_steps").select("id, item_id").in("id", stepIds) : { data: [] },
     displayNameMap(admin, userIds),
-    stepIds.length
-      ? admin.from("accuracy_results").select("step_id, user_id, created_at").in("step_id", stepIds).in("user_id", userIds).order("created_at", { ascending: true }).limit(20000)
-      : { data: [] },
     resultIds.length
       ? session
           .from("accuracy_disputes")
@@ -142,6 +177,7 @@ export async function loadHistory(opts: {
           .is("deleted_at", null)
           .gte("created_at", archiveCutoffIso(opts.now ?? new Date()))
       : { data: [] },
+    viewer.isAdmin && userIds.length ? admin.from("profiles").select("id, location").in("id", userIds) : { data: [] },
   ]);
   const stepItem = new Map(((steps ?? []) as { id: string; item_id: string }[]).map((s) => [s.id, s.item_id]));
   const itemIds = [...new Set(stepItem.values())];
@@ -158,11 +194,6 @@ export async function loadHistory(opts: {
     tplIds.length ? admin.from("accuracy_stat_categories").select("id, name").in("id", tplIds) : { data: [] },
     itemIds.length ? admin.from("accuracy_item_masters").select("item_id, version").in("item_id", itemIds) : { data: [] },
   ]);
-  const attemptsByPair = new Map<string, string[]>();
-  for (const p of (pairRows ?? []) as { step_id: string; user_id: string; created_at: string }[]) {
-    const k = pairKey(p.step_id, p.user_id);
-    attemptsByPair.set(k, [...(attemptsByPair.get(k) ?? []), p.created_at]);
-  }
   const openByResult = new Map<string, number>();
   for (const d of (disputes ?? []) as { result_id: string }[]) {
     openByResult.set(d.result_id, (openByResult.get(d.result_id) ?? 0) + 1);
@@ -177,14 +208,18 @@ export async function loadHistory(opts: {
         sports: new Map(((sports ?? []) as { id: string; key: string; name: string }[]).map((s) => [s.id, s])),
         rounds: new Map(((rounds ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name])),
         templates: new Map(((tpls ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name])),
-        attemptsByPair,
         openByResult,
         currentVersion: new Map(((masters ?? []) as { item_id: string; version: number }[]).map((m) => [m.item_id, m.version])),
+        locations: new Map(
+          ((profileRows ?? []) as { id: string; location: string | null }[]).flatMap((p) => (p.location?.trim() ? [[p.id, p.location.trim()] as [string, string]] : []))
+        ),
         isAdmin: viewer.isAdmin,
       }),
       total: count ?? rows.length,
       limit,
       offset,
+      deleteReady,
     },
   };
 }
+

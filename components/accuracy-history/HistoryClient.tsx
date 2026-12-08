@@ -1,252 +1,137 @@
 "use client";
-
-// Accuracy history: every attempt, per learner and per check, with a trend chart. A learner sees
-// their own attempts (RLS). A supervisor sees all attempts and can pick a learner.
-// LMS-written. Reuses the dashboard's helpers, SportToggle and AccuracyTrendChart.
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import dynamic from "next/dynamic";
+// Accuracy History, laid out like the reporting dashboard's page: title, view tabs, sport chips,
+// Deleted checks button, overall averages and the Saved checks table. A learner sees only their own
+// checks (RLS) and no delete controls. An admin also gets the All analysts and By location tabs.
+// LMS-written. Reuses SportToggle and AccuracyTrendChart.
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, Flag } from "lucide-react";
+import { History, Trash2 } from "lucide-react";
 import SportToggle from "@/components/accuracy-compare/SportToggle";
-import { accColor, fridayWeekLabel, formatDate, pct } from "@/lib/accuracy/history/dashboard-helpers";
-import {
-  NO_FILTERS,
-  attemptsOf,
-  chartPoints,
-  filterHistory,
-  sortHistory,
-  weekOptions,
-  type HistoryFilters,
-  type KindFilter,
-  type SortKey,
-} from "@/lib/accuracy/history/filter-history";
-import type { HistoryPage, HistoryRow } from "@/lib/accuracy/history/load-history";
+import { overallAverage } from "@/lib/accuracy/history/aggregate";
+import { accColor, pct } from "@/lib/accuracy/history/dashboard-helpers";
+import { NO_FILTERS, filterHistory, type SportFilter } from "@/lib/accuracy/history/filter-history";
+import type { HistoryCategory, HistoryPage, HistoryRow } from "@/lib/accuracy/history/load-history";
+import AnalystsTable from "./AnalystsTable";
+import DeletedChecksModal from "./DeletedChecksModal";
+import SavedChecksCard from "./SavedChecksCard";
 
-const AccuracyTrendChart = dynamic(() => import("@/components/accuracy-history/AccuracyTrendChart"), { ssr: false });
-
-const KINDS: KindFilter[] = ["all", "specific_stats", "golden_accuracy", "practice"];
-
-function SortTh({
-  k,
-  sort,
-  onSort,
-  children,
-}: {
-  k: SortKey;
-  sort: { key: SortKey; dir: "asc" | "desc" };
-  onSort: (k: SortKey) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <th className="px-3 py-2 text-left">
-      <button type="button" onClick={() => onSort(k)} className="inline-flex items-center gap-1 font-semibold">
-        {children}
-        {sort.key === k && (sort.dir === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
-      </button>
-    </th>
-  );
-}
+type View = "history" | "analysts" | "locations";
 
 export default function HistoryClient({ isAdmin }: { isAdmin: boolean }) {
   const t = useTranslations("accuracyHistory");
-  // The response is stored with the learner it was fetched for, so a change of learner shows the
-  // loading state without setting state inside the effect.
-  const [data, setData] = useState<{ key: string; rows: HistoryRow[]; total: number } | null>(null);
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  const [filters, setFilters] = useState<HistoryFilters>(NO_FILTERS);
-  const [checkSel, setCheckSel] = useState("all");
-  const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "date", dir: "desc" });
+  const [data, setData] = useState<{ rows: HistoryRow[]; total: number; deleteReady: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [view, setView] = useState<View>("history");
+  const [sport, setSport] = useState<SportFilter>("all");
+  const [showDeleted, setShowDeleted] = useState(false);
+  const reload = useCallback(() => setTick((n) => n + 1), []);
 
-  // A supervisor's learner choice is also sent to the server so the 500 row bound applies to that learner.
-  const learnerParam = isAdmin && filters.learner !== "all" ? filters.learner : null;
-  const requestKey = learnerParam ?? "all";
-  const rows = data && data.key === requestKey ? data.rows : null;
-  const total = data && data.key === requestKey ? data.total : 0;
-  const error = failedKey === requestKey ? t("loadFailed") : null;
   useEffect(() => {
     let live = true;
-    const qs = new URLSearchParams({ limit: "500" });
-    if (learnerParam) qs.set("learner", learnerParam);
-    fetch(`/api/accuracy/history?${qs}`, { cache: "no-store" })
+    fetch("/api/accuracy/history?limit=500", { cache: "no-store" })
       .then(async (res) => {
-        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? String(res.status));
+        if (!res.ok) throw new Error(String(res.status));
         return (await res.json()) as HistoryPage;
       })
       .then((page) => {
         if (!live) return;
-        setData({ key: requestKey, rows: page.rows, total: page.total });
-        setFailedKey(null);
+        setData({ rows: page.rows, total: page.total, deleteReady: page.deleteReady });
+        setFailed(false);
       })
-      .catch(() => live && setFailedKey(requestKey));
+      .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [learnerParam, requestKey]);
+  }, [tick]);
 
-  const learners = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const r of rows ?? []) m.set(r.learner_id, r.learner_name);
-    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [rows]);
-  const checks = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const r of rows ?? []) m.set(r.item_id, r.item_title);
-    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [rows]);
-
-  const filtered = useMemo(() => {
-    const base = filterHistory(rows ?? [], filters);
-    return checkSel === "all" ? base : base.filter((r) => r.item_id === checkSel);
-  }, [rows, filters, checkSel]);
-  const sorted = useMemo(() => sortHistory(filtered, sort.key, sort.dir), [filtered, sort]);
-
-  const points = useMemo(() => {
-    const single = filters.learner !== "all" && checkSel !== "all";
-    const list = single ? attemptsOf(filtered, filters.learner, checkSel) : filtered;
-    return chartPoints(list, (r) => `${formatDate(r.created_at)} #${r.check_no}`);
-  }, [filtered, filters.learner, checkSel]);
-
-  const toggleSort = (key: SortKey) =>
-    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "date" || key === "score" ? "desc" : "asc" }));
-  const set = (patch: Partial<HistoryFilters>) => setFilters((f) => ({ ...f, ...patch }));
-
-  const select = "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700";
+  const all = data?.rows ?? null;
+  const checks = useMemo(() => filterHistory(all ?? [], { ...NO_FILTERS, sport }), [all, sport]);
+  const average = useMemo(() => overallAverage(checks), [checks]);
+  const patchCategory = (checkNo: number, category: HistoryCategory | null) =>
+    setData((d) => (d ? { ...d, rows: d.rows.map((r) => (r.check_no === checkNo ? { ...r, category } : r)) } : d));
+  const deleteReady = data?.deleteReady ?? false;
+  const tab = (v: View) =>
+    `rounded-md px-3 py-1.5 text-xs font-semibold transition ${view === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`;
 
   return (
-    <div className="mx-auto max-w-7xl">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t("title")}</h1>
-      <p className="mt-2 text-slate-500">{isAdmin ? t("subtitleAdmin") : t("subtitleLearner")}</p>
-
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        <SportToggle value={filters.sport} onChange={(sport) => set({ sport })} />
-        {isAdmin && (
-          <select aria-label={t("learner")} className={select} value={filters.learner} onChange={(e) => set({ learner: e.target.value })}>
-            <option value="all">{t("allLearners")}</option>
-            {learners.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        )}
-        <select aria-label={t("check")} className={select} value={checkSel} onChange={(e) => setCheckSel(e.target.value)}>
-          <option value="all">{t("allChecks")}</option>
-          {checks.map(([id, title]) => (
-            <option key={id} value={id}>
-              {title}
-            </option>
-          ))}
-        </select>
-        <select aria-label={t("week")} className={select} value={filters.week} onChange={(e) => set({ week: e.target.value })}>
-          <option value="all">{t("allWeeks")}</option>
-          {weekOptions(rows ?? []).map((k) => (
-            <option key={k} value={k}>
-              {fridayWeekLabel(k)}
-            </option>
-          ))}
-        </select>
-        <select aria-label={t("checkType")} className={select} value={filters.kind} onChange={(e) => set({ kind: e.target.value as KindFilter })}>
-          {KINDS.map((k) => (
-            <option key={k} value={k}>
-              {t(`kind_${k}`)}
-            </option>
-          ))}
-        </select>
-        <input
-          type="search"
-          value={filters.search}
-          onChange={(e) => set({ search: e.target.value })}
-          placeholder={t("search")}
-          aria-label={t("search")}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
-        />
+    <div className="mx-auto max-w-[1600px]">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight text-slate-900">
+            <History size={26} /> {t("title")}
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-600">{isAdmin ? t("subtitleAdmin") : t("subtitleLearner")}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+              <button type="button" onClick={() => setView("history")} className={tab("history")}>
+                {t("tabHistory")}
+              </button>
+              <button type="button" onClick={() => setView("analysts")} className={tab("analysts")}>
+                {t("tabAnalysts")}
+              </button>
+              <button type="button" onClick={() => setView("locations")} className={tab("locations")}>
+                {t("tabLocations")}
+              </button>
+            </div>
+          )}
+          <SportToggle value={sport} onChange={setSport} />
+          {isAdmin && deleteReady && (
+            <button
+              type="button"
+              onClick={() => setShowDeleted(true)}
+              title={t("deletedChecksTitle")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm hover:bg-slate-50"
+            >
+              <Trash2 size={14} /> {t("deletedChecks")}
+            </button>
+          )}
+        </div>
       </div>
-
-      {error && (
-        <p role="alert" className="mt-6 text-red-600">
-          {error}
+      {isAdmin && data && !deleteReady && (
+        <p role="status" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {t("migrationNote")}
         </p>
       )}
-      {rows === null && !error && <p className="mt-6 text-slate-500">{t("loading")}</p>}
-
-      {rows !== null && (
+      {failed && (
+        <p role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {t("loadFailed")}
+        </p>
+      )}
+      {all === null && !failed && <p className="text-slate-600">{t("loading")}</p>}
+      {all !== null && data && (
         <>
-          {total > rows.length && (
-            <p className="mt-4 text-xs text-slate-500">{t("showingLatest", { shown: rows.length, total })}</p>
-          )}
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-2 text-sm font-semibold text-slate-700">{t("trend")}</h2>
-            {points.length < 2 ? (
-              <p className="py-6 text-center text-sm text-slate-500">{t("trendNeedsTwo")}</p>
-            ) : (
-              <div className="h-64">
-                <AccuracyTrendChart data={points} />
+          {all.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">{t("noChecks")}</div>
+          ) : checks.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">{t("noSportChecks")}</div>
+          ) : view !== "history" && isAdmin ? (
+            <AnalystsTable rows={checks} mode={view} />
+          ) : (
+            <div className="space-y-6">
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  {t("overallAverages")}{" "}
+                  <span className="font-normal normal-case text-slate-400">{t("acrossChecks", { count: checks.length })}</span>
+                </p>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                  <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400">{t("overall")}</div>
+                    <div className={`mt-0.5 text-lg font-bold ${average != null ? accColor(average) : "text-slate-800"}`}>
+                      {average != null ? pct(average) : "-"}
+                    </div>
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
-
-          <div className="mt-6 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-                <tr>
-                  {isAdmin && <SortTh k="learner" sort={sort} onSort={toggleSort}>{t("learner")}</SortTh>}
-                  <SortTh k="check" sort={sort} onSort={toggleSort}>{t("check")}</SortTh>
-                  <th className="px-3 py-2 text-left">{t("round")}</th>
-                  <th className="px-3 py-2 text-left">{t("sport")}</th>
-                  <th className="px-3 py-2 text-left">{t("category")}</th>
-                  <SortTh k="score" sort={sort} onSort={toggleSort}>{t("score")}</SortTh>
-                  <SortTh k="date" sort={sort} onSort={toggleSort}>{t("date")}</SortTh>
-                  <th className="px-3 py-2 text-left">{t("attempt")}</th>
-                  <th className="px-3 py-2 text-left">{t("disputes")}</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.length === 0 && (
-                  <tr>
-                    <td colSpan={isAdmin ? 10 : 9} className="px-3 py-8 text-center text-slate-500">
-                      {t("empty")}
-                    </td>
-                  </tr>
-                )}
-                {sorted.map((r) => (
-                  <tr key={r.check_no} className="border-t border-slate-100">
-                    {isAdmin && <td className="px-3 py-2 text-slate-800">{r.learner_name}</td>}
-                    <td className="px-3 py-2 font-medium text-slate-900">{r.item_title}</td>
-                    <td className="px-3 py-2 text-slate-600">{r.round_name ?? "-"}</td>
-                    <td className="px-3 py-2 text-slate-600">{r.sport_name ?? "-"}</td>
-                    <td className="px-3 py-2 text-slate-600">{r.template_name ?? "-"}</td>
-                    <td className={`px-3 py-2 font-semibold ${accColor(r.accuracy)}`}>
-                      {pct(r.accuracy)}
-                      {r.stale && (
-                        <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">{t("stale")}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-slate-600">{formatDate(r.created_at)}</td>
-                    <td className="px-3 py-2 text-slate-600">#{r.attempt_no}</td>
-                    <td className="px-3 py-2">
-                      {r.open_disputes > 0 && (
-                        <Link
-                          href={`/accuracy/compare?check=${r.check_no}`}
-                          className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800"
-                        >
-                          <Flag size={11} /> {r.open_disputes}
-                        </Link>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <Link href={`/accuracy/compare?check=${r.check_no}`} className="text-sm font-semibold text-indigo-600 hover:underline">
-                        {t("open")}
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              {data.total > all.length && <p className="text-xs text-slate-500">{t("showingLatest", { shown: all.length, total: data.total })}</p>}
+              <SavedChecksCard rows={checks} isAdmin={isAdmin} deleteReady={deleteReady} onReload={reload} onCategoryChanged={patchCategory} />
+            </div>
+          )}
         </>
       )}
+      {showDeleted && <DeletedChecksModal onClose={() => setShowDeleted(false)} onRestored={reload} />}
     </div>
   );
 }

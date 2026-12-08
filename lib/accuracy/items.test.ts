@@ -92,3 +92,27 @@ describe("cleanItemInput match_slug", () => {
     }
   });
 });
+
+describe("cleanItemInput fixture_uid", () => {
+  const base = { kind: "practice", sport_id: S, title: "g" };
+  it("omits the field when the key is absent", () => {
+    const r = cleanItemInput(base, null);
+    expect(r.ok && "fixture_uid" in r.fields).toBe(false);
+  });
+  it("accepts a positive whole number or digit string", () => {
+    expect(cleanItemInput({ ...base, fixture_uid: 35371 }, null)).toMatchObject({ ok: true, fields: { fixture_uid: 35371 } });
+    expect(cleanItemInput({ ...base, fixture_uid: " 35371 " }, null)).toMatchObject({ ok: true, fields: { fixture_uid: 35371 } });
+  });
+  it("turns empty or null into null", () => {
+    expect(cleanItemInput({ ...base, fixture_uid: "" }, null)).toMatchObject({ ok: true, fields: { fixture_uid: null } });
+    expect(cleanItemInput({ ...base, fixture_uid: null }, null)).toMatchObject({ ok: true, fields: { fixture_uid: null } });
+  });
+  it("rejects zero, negatives, fractions and text", () => {
+    for (const bad of [0, -3, 1.5, "abc", "12x", 3_000_000_000]) {
+      expect(cleanItemInput({ ...base, fixture_uid: bad }, null)).toEqual({
+        ok: false,
+        error: "Fixture ID must be a positive whole number",
+      });
+    }
+  });
+});

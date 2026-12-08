@@ -1,6 +1,6 @@
 // A small in-memory stand-in for the Supabase query builder, for route and loader tests.
-// It supports the calls the accuracy code makes: select, insert, update, delete, upsert-free,
-// eq, neq, in, is, gt, gte, lt, or (is.null / neq only), order, limit, range, maybeSingle, single
+// It supports the calls the accuracy code makes: select, insert, update, delete, upsert (match on item_id),
+// eq, neq, in, is, not(col, "is", null), gt, gte, lt, or (is.null / neq only), order, limit, range, maybeSingle, single
 // and head counts. Row level security is emulated with a per-table filter on the session client.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -8,7 +8,7 @@ export type Row = Record<string, any>;
 
 export type QueryLog = {
   table: string;
-  op: "select" | "insert" | "update" | "delete";
+  op: "select" | "insert" | "update" | "delete" | "upsert";
   filters: { kind: string; col: string; val: unknown }[];
   values?: unknown;
 };
@@ -92,6 +92,25 @@ export function from(db: FakeDb, table: string, rls?: (row: Row) => boolean) {
       }
       return { data: returning ? out : null, error: null };
     }
+    if (op === "upsert") {
+      const list = Array.isArray(values) ? values : [values];
+      const out: Row[] = [];
+      for (const v of list) {
+        const rows = (db.tables[table] ??= []);
+        const found = rows.find((r) => r.item_id === v.item_id);
+        if (found) {
+          db.beforeUpdate?.(table, found, v);
+          Object.assign(found, v);
+          out.push(found);
+        } else {
+          const row = { ...v };
+          if (row.created_at === undefined) row.created_at = new Date().toISOString();
+          rows.push(row);
+          out.push(row);
+        }
+      }
+      return { data: returning ? out : null, error: null };
+    }
     if (op === "update") {
       const rows = rowsNow();
       for (const r of rows) {
@@ -126,6 +145,11 @@ export function from(db: FakeDb, table: string, rls?: (row: Row) => boolean) {
       values = v;
       return q;
     },
+    upsert(v: unknown) {
+      op = "upsert";
+      values = v;
+      return q;
+    },
     update(v: unknown) {
       op = "update";
       values = v;
@@ -139,6 +163,10 @@ export function from(db: FakeDb, table: string, rls?: (row: Row) => boolean) {
     neq: (c: string, v: unknown) => add("neq", c, v, (r) => r[c] !== v),
     in: (c: string, v: unknown[]) => add("in", c, v, (r) => v.includes(r[c])),
     is: (c: string, v: unknown) => add("is", c, v, (r) => (v === null ? r[c] == null : r[c] === v)),
+    not: (c: string, o: string, v: unknown) => {
+      if (o !== "is" || v !== null) throw new Error("fake supabase: only not(col, is, null) is supported");
+      return add("not", c, v, (r) => r[c] != null);
+    },
     gt: (c: string, v: any) => add("gt", c, v, (r) => r[c] != null && r[c] > v),
     gte: (c: string, v: any) => add("gte", c, v, (r) => r[c] != null && r[c] >= v),
     lt: (c: string, v: any) => add("lt", c, v, (r) => r[c] != null && r[c] < v),

@@ -161,6 +161,18 @@ describe("POST /api/admin/accuracy/masters/fetch", () => {
     expect(state.saved[0]).toMatchObject({ itemId: ITEM, fileName: `api:${S_STATS}`, userId: ADMIN });
   });
 
+  it("refuses to replace an existing master without confirm_replace, and replaces with it", async () => {
+    state.api = apiAs({ id: S_STATS, userId: "pd-stats", kind: "stats" });
+    state.db.tables.accuracy_item_masters = [{ item_id: ITEM, file_name: "old-master.json" }];
+    const refused = await post({ item_id: ITEM });
+    expect(refused.res.status).toBe(409);
+    expect(refused.body).toMatchObject({ will_replace: true, current_file: "old-master.json" });
+    expect(state.saved).toHaveLength(0);
+    const ok = await post({ item_id: ITEM, confirm_replace: true });
+    expect(ok.res.status).toBe(200);
+    expect(state.saved).toHaveLength(1);
+  });
+
   it("stores a supplied slug on the item after saving", async () => {
     state.db.tables.accuracy_items[0].match_slug = null;
     state.sessions = [meta({ id: S_STATS, matchSlug: "pd-1-2", userId: "pd-stats", kind: "stats" })];

@@ -77,7 +77,7 @@ async function categoryInfo(
 
 // POST /api/admin/accuracy/items
 //   JSON: { kind, sport_id, title, round_id?, category_id?, video_url? }  create an item
-//   multipart: item_id + file (master JSON, max 4 MB)  upload or replace the master
+//   multipart: item_id + file (master JSON, max 4 MB) + optional xml_window ("true"/"false")  upload or replace the master
 export async function POST(request: Request) {
   const user = await verifyAdmin();
   if (!user) return forbidden();
@@ -100,7 +100,11 @@ export async function POST(request: Request) {
       .select("key")
       .eq("id", item.sport_id)
       .maybeSingle();
-    const parsed = parseMasterJson(await file.text(), (sport?.key as string | undefined) ?? null);
+    // Optional "master from SportsCode XML (per-stat windows)" marker. Absent keeps the file as uploaded.
+    const xmlField = form?.get("xml_window");
+    const parsed = parseMasterJson(await file.text(), (sport?.key as string | undefined) ?? null, {
+      xmlWindow: xmlField === "true" ? true : xmlField === "false" ? false : undefined,
+    });
     if (!parsed.ok) return bad(parsed.error);
     const saved = await saveMaster(admin, {
       itemId,

@@ -259,9 +259,7 @@ function loadedFileFromJson(name: string, text: string): LoadedFile {
       bt("CompareClient.this_json_has_no_allstatistics_array_is")
     );
   }
-  const instances = jsonEventsToInstances(events, {
-    playerNumberByUid: playerNumberMapFromReport(parsed),
-  });
+  const instances = instancesFromRaw(text);
   if (instances.length === 0) {
     throw new Error(bt("CompareClient.no_timed_events_found_in_this_feed"));
   }

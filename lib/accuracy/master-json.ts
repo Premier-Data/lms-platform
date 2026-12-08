@@ -4,6 +4,7 @@
 import { instancesFromJson } from "./compare/grade";
 import { defaultMapStatName } from "./compare/json-adapter";
 import { isAflSport } from "./sports";
+import { withXmlWindow } from "./master-window";
 import { isMarkerCode } from "./stat-catalog";
 
 /** Vercel route bodies are limited to about 4.5 MB. */
@@ -58,8 +59,12 @@ export function extractStats(text: string, sportKey: string | null | undefined):
     .sort((x, y) => x.code.localeCompare(y.code));
 }
 
-export function parseMasterJson(text: string, sportKey?: string | null): MasterJsonInfo {
-  const trimmed = text.replace(/^\uFEFF/, "");
+/**
+ * `opts.xmlWindow` true or false sets or clears the "master from SportsCode XML (per-stat windows)" marker
+ * in the stored text. Left undefined, the upload keeps whatever marker it carries (none by default).
+ */
+export function parseMasterJson(text: string, sportKey?: string | null, opts: { xmlWindow?: boolean } = {}): MasterJsonInfo {
+  let trimmed = text.replace(/^\uFEFF/, "");
   if (!trimmed.trimStart().startsWith("{")) {
     return { ok: false, error: "The file is not a JSON report" };
   }
@@ -68,6 +73,7 @@ export function parseMasterJson(text: string, sportKey?: string | null): MasterJ
   } catch {
     return { ok: false, error: "The file is not valid JSON" };
   }
+  if (opts.xmlWindow !== undefined) trimmed = withXmlWindow(trimmed, opts.xmlWindow);
   const instances = instancesFromJson(trimmed);
   if (instances.length === 0) {
     return { ok: false, error: "The report has no events in allStatistics" };

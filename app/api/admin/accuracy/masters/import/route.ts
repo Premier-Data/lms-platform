@@ -6,7 +6,7 @@ import { handleMasterImport } from "@/lib/accuracy/master-import-handler";
 import { MAX_ROWS_PER_REQUEST, type RowInput } from "@/lib/accuracy/master-import";
 export const dynamic = "force-dynamic";
 // POST /api/admin/accuracy/masters/import  (admin or super_admin)
-//   JSON: { mode: "check" | "save", rows: [{ itemId, fileName, text, confirmReplace? }] }
+//   JSON: { mode: "check" | "save", rows: [{ itemId, fileName, text, confirmReplace?, xmlWindow? }] }
 // Each row is the master JSON the admin chose for one check. "check" writes nothing. "save" writes
 // every valid row; a row that already has a master is written only when confirmReplace is true.
 // A bad row is reported in the response (status "invalid" or "failed"), not as an HTTP error.
@@ -28,6 +28,7 @@ export async function POST(request: Request) {
       fileName: typeof r.fileName === "string" ? r.fileName.slice(0, 200) : "",
       text: r.text,
       confirmReplace: r.confirmReplace === true,
+      ...(typeof r.xmlWindow === "boolean" ? { xmlWindow: r.xmlWindow } : {}),
     });
   }
   const result = await handleMasterImport(

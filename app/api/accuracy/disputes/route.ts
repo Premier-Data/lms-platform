@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   if (params.has("check_no")) {
     const checkNo = parsePositiveInt(params.get("check_no"));
     if (checkNo == null) return NextResponse.json({ error: "invalid_check_no" }, { status: 400 });
-    const r = await loadDisputesForCheck({ session, checkNo });
+    const r = await loadDisputesForCheck({ session, checkNo, isAdmin: viewer.isAdmin });
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 500 });
     return NextResponse.json({ disputes: r.disputes }, { headers: { "Cache-Control": "no-store" } });
   }

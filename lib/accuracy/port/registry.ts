@@ -1,7 +1,7 @@
 // Check registry: what the shims need to know about the checks the page has loaded.
 // One check is current at a time on each page; the disputes page may load several, so
 // entries are kept by check number and looked up by master file name for the save path.
-import { instancesFromJson } from "@/lib/accuracy/compare/grade";
+import { instancesFromJson, hasXmlWindowMarker, isDashboardDownloadPair } from "@/lib/accuracy/compare/grade";
 import { jsonEventsToInstances, playerNumberMapFromReport } from "@/lib/accuracy/compare/json-adapter";
 import { isAflSport } from "@/lib/accuracy/sports";
 import { aflGradeLabel, groupFor } from "@/lib/accuracy/stat-catalog";
@@ -30,6 +30,8 @@ export type RegistryEntry = {
   /** Set when the re-fetch after a save failed. The next save re-fetches first. */
   needsReload: boolean;
   masterSaved: boolean;
+  /** Master and learner are both legacy dashboard downloads, so both get the XML window (as gradeJsonPair). */
+  downloadPair: boolean;
 };
 
 const entries = new Map<number, RegistryEntry>();
@@ -133,6 +135,7 @@ function toEntry(p: CheckPayload, viewer: { isAdmin: boolean; isOwner: boolean }
     isOwner: viewer.isOwner,
     needsReload: false,
     masterSaved: prev?.masterSaved ?? false,
+    downloadPair: isDashboardDownloadPair(p.xml_master, p.xml_analyst),
   };
 }
 
@@ -189,12 +192,20 @@ export function instancesFromRawText(raw: string | null | undefined): Instance[]
   return instancesFromJson(raw, {
     sport: cur?.sportKey ?? null,
     codeScope: edited ? [] : (cur?.scopeCodes ?? []),
+    // The edited text carries the __lms_edited key, so it takes the stored master's XML window marker.
+    ...(edited ? { xmlWindow: hasXmlWindowMarker(cur?.masterJson) || !!cur?.downloadPair } : {}),
+    // A legacy dashboard download pair is windowed on both sides, exactly as the server grade does.
+    ...(!edited && cur?.downloadPair ? { xmlWindow: true } : {}),
   });
 }
 
 /** The stored master as instances, with the current scope. The base of an edit diff. */
 export function storedMasterInstances(e: RegistryEntry): Instance[] {
-  return instancesFromJson(e.masterJson, { sport: e.sportKey, codeScope: e.scopeCodes });
+  return instancesFromJson(e.masterJson, {
+    sport: e.sportKey,
+    codeScope: e.scopeCodes,
+    ...(e.downloadPair ? { xmlWindow: true } : {}),
+  });
 }
 
 /** Regrades the current attempt against the current master, then the caller reloads the page. */

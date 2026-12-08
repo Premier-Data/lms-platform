@@ -8,6 +8,7 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { AssignmentPopup } from "@/components/assignment-popup";
 import { ActivityTracker } from "@/components/activity-tracker";
 import { getNewAssignments } from "@/lib/new-assignments";
+import { whenLive } from "@/lib/accuracy/live-results";
 
 async function learnerHasAccuracy(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -16,7 +17,10 @@ async function learnerHasAccuracy(
   try {
     const [steps, results] = await Promise.all([
       supabase.from("path_accuracy_steps").select("id").limit(1),
-      supabase.from("accuracy_results").select("id").eq("user_id", userId).limit(1),
+      whenLive((live) => {
+        const q = supabase.from("accuracy_results").select("id").eq("user_id", userId).limit(1);
+        return live ? q.is("deleted_at", null) : q;
+      }),
     ]);
     return (steps.data?.length ?? 0) > 0 || (results.data?.length ?? 0) > 0;
   } catch {

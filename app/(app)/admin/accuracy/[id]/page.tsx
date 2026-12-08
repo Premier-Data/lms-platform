@@ -6,6 +6,7 @@ import { loadItems } from "@/lib/accuracy/admin-data";
 import { isUuid } from "@/lib/accuracy/structure";
 import { AccuracyItemForm } from "@/components/accuracy-item-form";
 import { AccuracyMasterUpload } from "@/components/accuracy-master-upload";
+import { AccuracyCoderFetch } from "@/components/accuracy-coder-fetch";
 import { AccuracyItemDelete } from "@/components/accuracy-item-delete";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,7 @@ export default async function AccuracyItemPage({
       </Link>
       <div className="rounded-2xl border border-slate-200 bg-white p-8">
         <h1 className="text-2xl font-bold text-slate-900">{item.title}</h1>
+        {item.fixture_uid && <p className="mt-1 text-sm text-slate-500">Fixture ID {item.fixture_uid}</p>}
         <div className="mt-6">
           <AccuracyItemForm
             item={{
@@ -62,6 +64,7 @@ export default async function AccuracyItemPage({
         uploadedAt={item.masterUploadedAt}
         matchSlug={item.match_slug}
       />
+      <AccuracyCoderFetch itemId={item.id} fixtureUid={item.fixture_uid} hasMaster={item.hasMaster} />
       <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="text-lg font-semibold text-slate-900">Used in learning paths</h2>
         {(paths ?? []).length === 0 ? (

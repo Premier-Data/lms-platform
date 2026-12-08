@@ -3,6 +3,8 @@
 // Learner and master JSON are never selected here.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadCoderIds } from "./coder-ids";
+import { fixtureUidFromFileName } from "./coder-api/file-name";
+import { whenLive } from "./live-results";
 import {
   evaluateStep,
   type StepEvaluation,
@@ -48,6 +50,7 @@ type ItemRow = {
   category_id: string | null;
   video_url?: string | null;
   match_slug?: string | null;
+  fixture_uid?: number | null;
 };
 
 async function loadNames(
@@ -141,6 +144,8 @@ export type AdminItem = {
   category_id: string | null;
   video_url: string | null;
   match_slug: string | null;
+  /** Coder fixture ID: the column (migration 014), else read from the master file name. */
+  fixture_uid: number | null;
   sportName: string | null;
   roundName: string | null;
   categoryName: string | null;
@@ -154,11 +159,14 @@ export type AdminItem = {
 /** The accuracy library. Master JSON is never selected, only its file name. */
 export async function loadItems(admin: SupabaseClient): Promise<AdminItem[]> {
   const cols = "id, kind, title, sport_id, round_id, category_id, video_url, created_at";
-  const withSlug = await admin
+  const withFixture = await admin
     .from("accuracy_items")
-    .select(`${cols}, match_slug`)
+    .select(`${cols}, match_slug, fixture_uid`)
     .order("created_at", { ascending: false });
-  // match_slug does not exist until migration 012 has been run.
+  // fixture_uid does not exist until migration 014 has been run, match_slug until 012.
+  const withSlug = withFixture.error
+    ? await admin.from("accuracy_items").select(`${cols}, match_slug`).order("created_at", { ascending: false })
+    : withFixture;
   const { data: items } = withSlug.error
     ? await admin.from("accuracy_items").select(cols).order("created_at", { ascending: false })
     : withSlug;
@@ -190,6 +198,7 @@ export async function loadItems(admin: SupabaseClient): Promise<AdminItem[]> {
       category_id: i.category_id,
       video_url: i.video_url ?? null,
       match_slug: i.match_slug ?? null,
+      fixture_uid: i.fixture_uid ?? fixtureUidFromFileName(m ? (m.file_name as string) : null),
       sportName: i.sport_id ? (sportName.get(i.sport_id) ?? null) : null,
       roundName: i.round_id ? (roundName.get(i.round_id) ?? null) : null,
       categoryName: i.category_id ? (catName.get(i.category_id) ?? null) : null,
@@ -245,11 +254,15 @@ export async function loadEvaluations(
   if (steps.length === 0 || userIds.length === 0) return out;
   const stepIds = steps.map((s) => s.id);
   const [{ data: results }, { data: progress }] = await Promise.all([
-    admin
-      .from("accuracy_results")
-      .select("id, check_no, step_id, user_id, created_at, accuracy")
-      .in("step_id", stepIds)
-      .in("user_id", userIds),
+    // A deleted check does not count toward progress (see live-results.ts).
+    whenLive((live) => {
+      const q = admin
+        .from("accuracy_results")
+        .select("id, check_no, step_id, user_id, created_at, accuracy")
+        .in("step_id", stepIds)
+        .in("user_id", userIds);
+      return live ? q.is("deleted_at", null) : q;
+    }),
     admin
       .from("path_step_progress")
       .select("step_id, user_id, signed_off_at, cleared_at")

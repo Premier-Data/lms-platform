@@ -4,6 +4,7 @@ import { fetchCourseTitleMap, tx } from "@/lib/translations";
 import { createClient } from "@/lib/supabase/server";
 import { BookOpen, Calendar, Lock, CheckCircle2, Route } from "lucide-react";
 import { evaluateLearnerPath } from "@/lib/accuracy/learner-paths";
+import { whenLive } from "@/lib/accuracy/live-results";
 import {
   AccuracyStepRow,
   type StepResultView,
@@ -197,13 +198,17 @@ export default async function CoursesPage() {
               .select("id, name")
               .in("id", accCategoryIds)
           : Promise.resolve({ data: [] as { id: string; name: string }[] }),
-        supabase
-          .from("accuracy_results")
-          .select(
-            "id, check_no, step_id, created_at, accuracy, master_total, exact, wrong_stat, wrong_player, wrong_team, missed, extra, category_breakdown"
-          )
-          .eq("user_id", user?.id ?? "")
-          .in("step_id", accStepIds),
+        // A deleted check does not count (see live-results.ts).
+        whenLive((live) => {
+          const q = supabase
+            .from("accuracy_results")
+            .select(
+              "id, check_no, step_id, created_at, accuracy, master_total, exact, wrong_stat, wrong_player, wrong_team, missed, extra, category_breakdown"
+            )
+            .eq("user_id", user?.id ?? "")
+            .in("step_id", accStepIds);
+          return live ? q.is("deleted_at", null) : q;
+        }),
         supabase
           .from("path_step_progress")
           .select("step_id, signed_off_at, cleared_at")

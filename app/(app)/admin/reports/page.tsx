@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -14,6 +15,10 @@ import {
 import { UserProgressTable } from "@/components/user-progress-table";
 import { CoursePerformanceTable } from "@/components/course-performance-table";
 import { formatDuration, readTimeSpent } from "@/lib/time-tracking";
+import {
+  CollapsibleGroup,
+  CollapsibleSection,
+} from "@/components/collapsible-section";
 
 export default async function ReportsPage() {
   const supabase = await createClient();
@@ -428,9 +433,25 @@ export default async function ReportsPage() {
         )
       : 0;
 
+  const sectionIds = [
+    "overview",
+    "user-progress",
+    "course-performance",
+    "time-spent",
+    ...(quizAnalytics.length > 0 ? ["quiz-analytics"] : []),
+    ...(drillTotalAttempts > 0 ? ["coding-drills"] : []),
+    ...(mostDifficult.length > 0 ? ["most-difficult", "easiest"] : []),
+  ];
+
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
+    <div className="mx-auto max-w-7xl space-y-4">
       <div>
+        <Link
+          href="/admin/reports/learning-paths"
+          className="float-right rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+        >
+          Learning path reports
+        </Link>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">
           Reports
         </h1>
@@ -440,9 +461,13 @@ export default async function ReportsPage() {
         </p>
       </div>
 
+      <CollapsibleGroup storageKey="admin-reports-sections" ids={sectionIds}>
       {/* Overview stats */}
-      <section>
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">Overview</h2>
+      <CollapsibleSection
+        id="overview"
+        title="Overview"
+        summary={`${totalUsers} users · ${totalCourses} courses · ${overallCompletionRate}% completion`}
+      >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
             title="Total Users"
@@ -486,29 +511,32 @@ export default async function ReportsPage() {
             icon={<Target size={20} />}
           />
         </div>
-      </section>
+      </CollapsibleSection>
 
       {/* User Progress */}
-      <section>
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">
-          User Progress
-        </h2>
+      <CollapsibleSection
+        id="user-progress"
+        title="User Progress"
+        summary={`${userProgress.length} user${userProgress.length !== 1 ? "s" : ""}`}
+      >
         <UserProgressTable rows={userProgress} />
-      </section>
+      </CollapsibleSection>
 
       {/* Course Performance */}
-      <section>
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">
-          Course Performance
-        </h2>
+      <CollapsibleSection
+        id="course-performance"
+        title="Course Performance"
+        summary={`${coursePerformance.length} course${coursePerformance.length !== 1 ? "s" : ""}`}
+      >
         <CoursePerformanceTable rows={coursePerformance} />
-      </section>
+      </CollapsibleSection>
 
       {/* Time Spent */}
-      <section>
-        <h2 className="mb-1 text-lg font-semibold text-slate-900">
-          Time Spent
-        </h2>
+      <CollapsibleSection
+        id="time-spent"
+        title="Time Spent"
+        summary={`${timeBreakdown.length} course${timeBreakdown.length !== 1 ? "s" : ""} with time recorded`}
+      >
         <p className="mb-4 text-sm text-slate-500">
           Active learning time only. Time is counted while the tab is open and
           the learner is interacting or watching a video, and stops after 90
@@ -601,14 +629,15 @@ export default async function ReportsPage() {
             ))}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
       {/* Quiz Analytics */}
       {quizAnalytics.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-lg font-semibold text-slate-900">
-            Quiz Analytics
-          </h2>
+        <CollapsibleSection
+          id="quiz-analytics"
+          title="Quiz Analytics"
+          summary={`${quizAnalytics.length} quiz${quizAnalytics.length !== 1 ? "zes" : ""} · avg score ${avgQuizScore}% · pass rate ${quizPassRate}%`}
+        >
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -687,29 +716,16 @@ export default async function ReportsPage() {
               </table>
             </div>
           </div>
-        </section>
+        </CollapsibleSection>
       )}
 
       {/* Coding Drill Analytics */}
       {drillTotalAttempts > 0 && (
-        <section>
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">
-              Coding Drill Performance
-            </h2>
-            <div className="flex gap-3 text-sm text-slate-500">
-              <span>
-                {drillTotalAttempts} attempt
-                {drillTotalAttempts !== 1 ? "s" : ""}
-              </span>
-              <span>
-                Avg accuracy{" "}
-                <span className="font-semibold text-slate-700">
-                  {drillAvgAccuracy}%
-                </span>
-              </span>
-            </div>
-          </div>
+        <CollapsibleSection
+          id="coding-drills"
+          title="Coding Drill Performance"
+          summary={`${drillTotalAttempts} attempt${drillTotalAttempts !== 1 ? "s" : ""} · avg accuracy ${drillAvgAccuracy}%`}
+        >
 
           {/* Per-drill summary */}
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -840,18 +856,19 @@ export default async function ReportsPage() {
               </table>
             </div>
           </div>
-        </section>
+        </CollapsibleSection>
       )}
 
       {/* Question Accuracy — Most Difficult */}
       {mostDifficult.length > 0 && (
-        <section className="grid gap-6 lg:grid-cols-2">
-          <div>
-            <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-slate-900">
-              <AlertCircle size={20} className="text-red-500" />
-              Most Difficult Questions
-            </h2>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <CollapsibleSection
+            id="most-difficult"
+            title="Most Difficult Questions"
+            icon={<AlertCircle size={20} className="mt-0.5 shrink-0 text-red-500" />}
+            summary="Lowest % correct, top 10"
+          >
+            <div className="space-y-3">
               {mostDifficult.slice(0, 10).map((q) => (
                 <div
                   key={q.id}
@@ -871,14 +888,15 @@ export default async function ReportsPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </CollapsibleSection>
 
-          <div>
-            <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-slate-900">
-              <CheckCircle2 size={20} className="text-green-500" />
-              Easiest Questions
-            </h2>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+          <CollapsibleSection
+            id="easiest"
+            title="Easiest Questions"
+            icon={<CheckCircle2 size={20} className="mt-0.5 shrink-0 text-green-500" />}
+            summary="Highest % correct, top 10"
+          >
+            <div className="space-y-3">
               {mostCorrect.slice(0, 10).map((q) => (
                 <div
                   key={q.id}
@@ -898,9 +916,10 @@ export default async function ReportsPage() {
                 </div>
               ))}
             </div>
-          </div>
-        </section>
+          </CollapsibleSection>
+        </div>
       )}
+      </CollapsibleGroup>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import type { Viewer } from "../auth";
 import { ATTEMPT_COLUMNS, itemIdOfStep, loadAttemptInputs, type AttemptRow } from "../attempt-inputs";
 import { gradeAttempt } from "../grade-attempt";
 import { parsePositiveInt } from "../http";
+import { whenLive } from "../live-results";
 import { isAnchored } from "../master-merge";
 import { COMMENT_MAX_PER_DISPUTE, buildCommentRow, toCommentDto, validateCommentBody, type CommentRow } from "./comments";
 import { DISPUTE_COLUMNS, toDisputeDto, type DisputeRow } from "./dispute-dto";
@@ -52,7 +53,11 @@ export async function handleDisputePost(deps: Deps, body: Record<string, unknown
   }
 
   // RLS: another learner's attempt is not visible, so it is a 404 and its existence is not leaked.
-  const { data: row } = await session.from("accuracy_results").select(ATTEMPT_COLUMNS).eq("check_no", checkNo).maybeSingle();
+  // A deleted check is a 404 for learners, like another learner's check.
+  const { data: row } = await whenLive((live) => {
+    const q = session.from("accuracy_results").select(ATTEMPT_COLUMNS).eq("check_no", checkNo);
+    return (live && !viewer.isAdmin ? q.is("deleted_at", null) : q).maybeSingle();
+  });
   if (!row) return err(404, "Check not found");
   const attempt = row as unknown as AttemptRow;
   const isOwner = attempt.user_id === viewer.userId;

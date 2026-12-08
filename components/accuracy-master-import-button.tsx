@@ -15,11 +15,12 @@ type RowState = {
   text: string;
   pasting: boolean;
   confirmReplace: boolean;
+  xmlWindow: boolean;
   checking: boolean;
   outcome: RowOutcome | null;
 };
-const EMPTY: RowState = { fileName: "", text: "", pasting: false, confirmReplace: false, checking: false, outcome: null };
-async function send(mode: "check" | "save", row: { itemId: string; fileName: string; text: string; confirmReplace: boolean }) {
+const EMPTY: RowState = { fileName: "", text: "", pasting: false, confirmReplace: false, xmlWindow: false, checking: false, outcome: null };
+async function send(mode: "check" | "save", row: { itemId: string; fileName: string; text: string; confirmReplace: boolean; xmlWindow: boolean }) {
   try {
     const res = await fetch("/api/admin/accuracy/masters/import", {
       method: "POST",
@@ -54,13 +55,13 @@ export function AccuracyMasterImportButton({ checks }: { checks: MasterImportChe
     setSaved(false);
     if (refresh) router.refresh();
   }
-  async function setJson(id: string, fileName: string, text: string) {
+  async function setJson(id: string, fileName: string, text: string, xmlWindow = get(id).xmlWindow) {
     if (!text.trim()) {
-      patch(id, { ...EMPTY, pasting: get(id).pasting });
+      patch(id, { ...EMPTY, pasting: get(id).pasting, xmlWindow });
       return;
     }
-    patch(id, { fileName, text, confirmReplace: false, checking: true, outcome: null });
-    const outcome = await send("check", { itemId: id, fileName, text, confirmReplace: false });
+    patch(id, { fileName, text, confirmReplace: false, xmlWindow, checking: true, outcome: null });
+    const outcome = await send("check", { itemId: id, fileName, text, confirmReplace: false, xmlWindow });
     patch(id, { checking: false, outcome });
   }
   async function loadFile(id: string, file: File | undefined) {
@@ -84,7 +85,7 @@ export function AccuracyMasterImportButton({ checks }: { checks: MasterImportChe
       const c = todo[i];
       const s = get(c.id);
       setProgress(`Saving ${i + 1} of ${todo.length}: ${c.title}`);
-      const outcome = await send("save", { itemId: c.id, fileName: s.fileName, text: s.text, confirmReplace: s.confirmReplace });
+      const outcome = await send("save", { itemId: c.id, fileName: s.fileName, text: s.text, confirmReplace: s.confirmReplace, xmlWindow: s.xmlWindow });
       patch(c.id, { outcome });
       if (outcome.status === "saved") setSaved(true);
     }
@@ -206,6 +207,15 @@ export function AccuracyMasterImportButton({ checks }: { checks: MasterImportChe
                               )}
                               {s.fileName && <span className="truncate text-xs text-slate-500">{s.fileName}</span>}
                             </div>
+                            <label className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">
+                              <input
+                                type="checkbox"
+                                checked={s.xmlWindow}
+                                disabled={saving}
+                                onChange={(e) => patch(c.id, { xmlWindow: e.target.checked })}
+                              />
+                              Master from SportsCode XML (per-stat windows)
+                            </label>
                             {s.pasting && (
                               <textarea
                                 value={s.text}

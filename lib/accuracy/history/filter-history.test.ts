@@ -6,16 +6,23 @@ const row = (over: Partial<HistoryRow>): HistoryRow => ({
   check_no: 1, created_at: "2026-05-20T10:00:00Z", accuracy: 0.5, master_total: 10, analyst_total: 10, exact: 5,
   learner_id: "l1", learner_name: "Ann", item_id: "i1", item_title: "Round 1 Passing", kind: "specific_stats",
   category: "specific_stats", sport: "football", sport_name: "Soccer", round_name: "Round 1", template_name: "Passing",
-  attempt_no: 1, open_disputes: 0, stale: false, ...over,
+  open_disputes: 0, deleted_at: null, deleted_by: null, learner_location: null, stale: false, ...over,
 });
 
 const rows = [
-  row({ check_no: 3, created_at: "2026-05-22T10:00:00Z", accuracy: 0.9, learner_id: "l2", learner_name: "Bob", item_id: "i2", item_title: "Golden 1", kind: "golden_accuracy", sport: "afl" }),
+  row({ check_no: 3, created_at: "2026-05-22T10:00:00Z", accuracy: 0.9, learner_id: "l2", learner_name: "Bob", item_id: "i2", item_title: "Golden 1", kind: "golden_accuracy", category: "golden_accuracy", sport: "afl" }),
   row({ check_no: 2, created_at: "2026-05-14T10:00:00Z", accuracy: 0.7 }),
   row({ check_no: 1, created_at: "2026-05-20T10:00:00Z", accuracy: 0.5 }),
 ];
 
 describe("filterHistory", () => {
+  it("filters by category, with none meaning uncategorised", () => {
+    const withNone = [...rows, row({ check_no: 4, category: null, kind: "practice" }), row({ check_no: 5, category: "full_game" })];
+    expect(filterHistory(withNone, { ...NO_FILTERS, category: "golden_accuracy" }).map((r) => r.check_no)).toEqual([3]);
+    expect(filterHistory(withNone, { ...NO_FILTERS, category: "full_game" }).map((r) => r.check_no)).toEqual([5]);
+    expect(filterHistory(withNone, { ...NO_FILTERS, category: "none" }).map((r) => r.check_no)).toEqual([4]);
+    expect(filterHistory(withNone, NO_FILTERS)).toHaveLength(5);
+  });
   it("filters by learner, sport, kind, week and text", () => {
     expect(filterHistory(rows, { ...NO_FILTERS, learner: "l2" }).map((r) => r.check_no)).toEqual([3]);
     expect(filterHistory(rows, { ...NO_FILTERS, sport: "afl" }).map((r) => r.check_no)).toEqual([3]);
@@ -32,6 +39,9 @@ describe("sortHistory", () => {
     expect(sortHistory(rows, "date", "asc").map((r) => r.check_no)).toEqual([2, 1, 3]);
     expect(sortHistory(rows, "learner", "asc")[0].learner_name).toBe("Ann");
     expect(sortHistory(rows, "check", "asc")[0].item_title).toBe("Golden 1");
+    expect(sortHistory(rows, "checkNo", "desc").map((r) => r.check_no)).toEqual([3, 2, 1]);
+    expect(sortHistory(rows, "exactMaster", "asc")[0].check_no).toBe(3);
+    expect(sortHistory(rows, "category", "asc")[0].check_no).toBe(3);
   });
 });
 
@@ -48,3 +58,4 @@ describe("weeks and chart", () => {
     expect(attemptsOf(rows, "l1", "i1").map((r) => r.check_no)).toEqual([2, 1]);
   });
 });
+

@@ -38,7 +38,7 @@ export async function handleMasterImport(
       rows.push({ ...base, status: "invalid", reason: "File is larger than 4 MB" });
       continue;
     }
-    const parsed = parseMasterJson(r.text);
+    const parsed = parseMasterJson(r.text, undefined, { xmlWindow: r.xmlWindow });
     if (!parsed.ok) {
       rows.push({ ...base, status: "invalid", reason: parsed.error });
       continue;

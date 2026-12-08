@@ -4,6 +4,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Viewer } from "../auth";
 import { displayNameMap } from "../display-name";
+import { whenLive } from "../live-results";
 import { isAnchored } from "../master-merge";
 import { payloadCategory, payloadSport } from "./payload-map";
 import type { CheckPayload, CheckResponse } from "./types";
@@ -138,11 +139,11 @@ export async function loadCheck(opts: {
   checkNo: number;
 }): Promise<LoadCheckResult> {
   const { session, admin, viewer, checkNo } = opts;
-  const { data: row, error } = await session
-    .from("accuracy_results")
-    .select(RESULT_COLUMNS)
-    .eq("check_no", checkNo)
-    .maybeSingle();
+  // A deleted check is hidden from learners (404). Admins still open it from the Deleted checks view.
+  const { data: row, error } = await whenLive((live) => {
+    const q = session.from("accuracy_results").select(RESULT_COLUMNS).eq("check_no", checkNo);
+    return (live && !viewer.isAdmin ? q.is("deleted_at", null) : q).maybeSingle();
+  });
   if (error) {
     console.error("load check failed", error);
     return { ok: false, status: 500, error: "Could not load this check" };

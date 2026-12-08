@@ -52,6 +52,13 @@ const comparePatches: Patch[] = [
     reason: "Closes P-c1.",
   },
   {
+    id: "P-w",
+    find: "  const instances = jsonEventsToInstances(events, {\n    playerNumberByUid: playerNumberMapFromReport(parsed),\n  });\n  if (instances.length === 0) {",
+    replace: "  const instances = instancesFromRaw(text);\n  if (instances.length === 0) {",
+    reason:
+      "A JSON file becomes instances through the same function as the server grade (instancesFromJson via the registry): sport, stat scope and the master's XML window marker.",
+  },
+  {
     id: "P-d",
     find: "                    onClick={() => setTrainingOpen(true)}",
     replace: `                    onClick={() => setTrainingOpen(true)}\n                    ${hide}`,
