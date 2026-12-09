@@ -1,8 +1,8 @@
 // @@COPY-HEADER-BEGIN
 // Verbatim copy of reporting-dashboard/reporting-ui/lib/comparison/xml-compare.ts
 // Source path: C:\Users\AndyDin\reporting-dashboard\reporting-ui\lib\comparison\xml-compare.ts
-// Source SHA-256 (at copy time): 799f786157ad99cf83e6f29009c13291dc83ad8d112216c961d000d527413af6
-// Edits: Added `export` to `function sameBaseAction` (line 602 of source).
+// Source SHA-256 (at copy time): 9c0931e6747aefbb6d083725decd037a6cb64b350086ec62ac067764ec645bbf
+// Edits: Added `export` to `function sameBaseAction` (line 604 of source).
 // Do not modify by hand. lib/accuracy/compare/drift.test.ts compares this file with the source.
 // @@COPY-HEADER-END
 // XML comparison engine for SportsCode-style instance exports.
@@ -208,9 +208,11 @@ const STAT_START_OFFSETS: {
 /**
  * The "code time" for an instance — the moment the action actually
  * happened within the lead/lag window.
- *   - Stats with a fixed offset (see STAT_START_OFFSETS): start + offset,
- *     clamped so it never runs past the window end.
+ *   - Stats with a fixed offset (see STAT_START_OFFSETS): start + offset.
+ *     NOT clamped to the window end (the offset is honoured exactly).
+ *   - "shot saved": midpoint - 2s. touch / foul / claim / save: midpoint + 2s.
  *   - Everything else: the midpoint of start and end.
+ *   Full reference: docs/accuracy-compare-timing.md.
  */
 export function codeTime(stat: string, start: number, end: number): number {
   const s = normStat(stat);

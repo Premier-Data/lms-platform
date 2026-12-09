@@ -1,7 +1,7 @@
 // @@COPY-HEADER-BEGIN
 // Verbatim copy of reporting-dashboard/reporting-ui/lib/comparison/json-adapter.ts
 // Source path: C:\Users\AndyDin\reporting-dashboard\reporting-ui\lib\comparison\json-adapter.ts
-// Source SHA-256 (at copy time): 1cef2126ff31b541ae70c52253e5c20949f5565ad2cecd8b8c73416a16aff72a
+// Source SHA-256 (at copy time): 5028bd16eb828bfe5c7bf7d2c06cf954740955fa3393558797547394c31e740f
 // Edits: none
 // Do not modify by hand. lib/accuracy/compare/drift.test.ts compares this file with the source.
 // @@COPY-HEADER-END
@@ -109,7 +109,7 @@ export type JsonAdapterOptions = {
    * How to interpret `relativeTime`:
    *   - "start-marker" (DEFAULT): it equals the XML instance <start>. The
    *     code-time `mid` is derived with the XML's codeTime() so stat offsets
-   *     (corner +5s, throw-in +7s, …) match the master. This is correct for the
+   *     (corner +5s, turnover +7s, …) match the master. This is correct for the
    *     confirmed Chester/Merthyr feed.
    *   - "code-time": it is already the true moment of the action; use it
    *     directly as `mid` with no offset. For feeds that pre-resolve timing.
@@ -252,10 +252,11 @@ function eventEndTime(ev: JsonEvent, opts: JsonAdapterOptions, start: number): n
  * `relativeTime` corresponds to the XML instance <start>. The feed has no
  * separate lead/lag window, so end = start. The code-time `mid` — which the
  * matcher actually compares — is then computed with the SAME `codeTime()` the
- * XML parser uses, so stat-specific offsets (corners +5s, throw-ins +7s, etc.;
- * goals use the window midpoint with no fixed offset) are applied identically
+ * XML parser uses, so stat-specific offsets (corners +5s, turnovers +7s, etc.;
+ * goals and throw-ins use the window midpoint with no fixed offset; full list
+ * in docs/accuracy-compare-timing.md) are applied identically
  * on both sides. Skipping this
- * would push offset stats (corners, throw-ins…) out of tolerance
+ * would push offset stats (corners, turnovers…) out of tolerance
  * against the master XML.
  */
 export function jsonEventsToInstances(
