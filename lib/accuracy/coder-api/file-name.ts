@@ -13,3 +13,11 @@ export function fixtureUidFromFileName(fileName: string | null | undefined): num
 
 /** match_slug of the old coding tool for a Coder fixture: pd-<competitionId>-<uid>. */
 export const matchSlugFor = (competitionId: number, fixtureUid: number) => `pd-${competitionId}-${fixtureUid}`;
+
+/** The fixture ID inside a slug: the last number (pd-815-32797 gives 32797). Back-fills items made before fixture IDs. */
+export function fixtureUidFromSlug(slug: string | null | undefined): number | null {
+  const m = typeof slug === "string" ? /^pd-\d+-(\d+)$/.exec(slug.trim()) : null;
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isInteger(n) && n > 0 && n <= 2_147_483_647 ? n : null;
+}

@@ -3,7 +3,7 @@
 // Learner and master JSON are never selected here.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadCoderIds } from "./coder-ids";
-import { fixtureUidFromFileName } from "./coder-api/file-name";
+import { fixtureUidFromFileName, fixtureUidFromSlug } from "./coder-api/file-name";
 import { whenLive } from "./live-results";
 import {
   evaluateStep,
@@ -144,7 +144,7 @@ export type AdminItem = {
   category_id: string | null;
   video_url: string | null;
   match_slug: string | null;
-  /** Coder fixture ID: the column (migration 014), else read from the master file name. */
+  /** Coder fixture ID: the column (migration 014), else the master file name, else the last number of the match slug. */
   fixture_uid: number | null;
   sportName: string | null;
   roundName: string | null;
@@ -198,7 +198,8 @@ export async function loadItems(admin: SupabaseClient): Promise<AdminItem[]> {
       category_id: i.category_id,
       video_url: i.video_url ?? null,
       match_slug: i.match_slug ?? null,
-      fixture_uid: i.fixture_uid ?? fixtureUidFromFileName(m ? (m.file_name as string) : null),
+      fixture_uid:
+        i.fixture_uid ?? fixtureUidFromFileName(m ? (m.file_name as string) : null) ?? fixtureUidFromSlug(i.match_slug),
       sportName: i.sport_id ? (sportName.get(i.sport_id) ?? null) : null,
       roundName: i.round_id ? (roundName.get(i.round_id) ?? null) : null,
       categoryName: i.category_id ? (catName.get(i.category_id) ?? null) : null,

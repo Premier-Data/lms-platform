@@ -18,7 +18,7 @@ export type FakeDb = {
   log: QueryLog[];
   nextId: Record<string, number>;
   /** Hook to make a table operation fail: return an error message. */
-  fail?: (table: string, op: QueryLog["op"], values?: unknown) => string | null;
+  fail?: (table: string, op: QueryLog["op"], values?: unknown, cols?: string) => string | null;
   /** Called for every matched row before an update is applied. May change `values` (database triggers). */
   beforeUpdate?: (table: string, row: Row, values: Row) => void;
 };
@@ -49,6 +49,7 @@ export function from(db: FakeDb, table: string, rls?: (row: Row) => boolean) {
   const logFilters: QueryLog["filters"] = [];
   let op: QueryLog["op"] = "select";
   let values: any = null;
+  let selectCols = "";
   const orderBy: { col: string; asc: boolean }[] = [];
   let limitN: number | null = null;
   let rangeFrom: number | null = null;
@@ -72,7 +73,7 @@ export function from(db: FakeDb, table: string, rls?: (row: Row) => boolean) {
   const run = async (): Promise<{ data: any; error: any; count?: number | null }> => {
     const entry: QueryLog = { table, op, filters: logFilters, values };
     db.log.push(entry);
-    const failMsg = db.fail?.(table, op, values) ?? null;
+    const failMsg = db.fail?.(table, op, values, selectCols) ?? null;
     if (failMsg) return { data: null, error: { message: failMsg }, count: null };
     if (op === "insert") {
       const list = Array.isArray(values) ? values : [values];
@@ -133,8 +134,9 @@ export function from(db: FakeDb, table: string, rls?: (row: Row) => boolean) {
   };
 
   const q: any = {
-    select(_cols?: string, opts?: { count?: string; head?: boolean }) {
+    select(cols?: string, opts?: { count?: string; head?: boolean }) {
       if (op === "select") {
+        selectCols = cols ?? "";
         head = !!opts?.head;
         wantCount = !!opts?.count;
       } else returning = true;

@@ -6,6 +6,7 @@ import { toolFailure } from "@/lib/accuracy/coding-tool/fetch-export";
 import { resolveLearnerForSession } from "@/lib/accuracy/coding-tool/match-learner";
 import { pickSession } from "@/lib/accuracy/coding-tool/select-session";
 import { isUuid } from "@/lib/accuracy/structure";
+import { resolveMatchSlug } from "@/lib/accuracy/fixture-link";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -53,8 +54,7 @@ export async function POST(request: Request) {
     .eq("id", stepId)
     .maybeSingle();
   if (!step) return bad("Step not found", 404);
-  const { data: item } = await admin.from("accuracy_items").select("match_slug").eq("id", step.item_id).maybeSingle();
-  const matchSlug = (item as { match_slug?: string | null } | null)?.match_slug ?? null;
+  const matchSlug = await resolveMatchSlug(admin, step.item_id as string);
   if (!matchSlug) return bad("This item has no match slug");
 
   const learners = ((await loadPathLearners(admin, [step.path_id as string])).get(step.path_id as string) ?? []).map(

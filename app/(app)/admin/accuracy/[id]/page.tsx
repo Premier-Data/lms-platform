@@ -53,7 +53,7 @@ export default async function AccuracyItemPage({
               round_id: item.round_id,
               category_id: item.category_id,
               video_url: item.video_url,
-              match_slug: item.match_slug,
+              fixture_uid: item.fixture_uid,
             }}
           />
         </div>
@@ -63,6 +63,7 @@ export default async function AccuracyItemPage({
         fileName={item.masterFileName}
         uploadedAt={item.masterUploadedAt}
         matchSlug={item.match_slug}
+        fixtureUid={item.fixture_uid}
       />
       <AccuracyCoderFetch itemId={item.id} fixtureUid={item.fixture_uid} hasMaster={item.hasMaster} />
       <div className="rounded-2xl border border-slate-200 bg-white p-6">

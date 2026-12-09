@@ -24,7 +24,7 @@ export type LibraryItem = {
   categoryName: string | null;
   hasMaster: boolean;
   hasVideo: boolean;
-  matchSlug?: string | null;
+  fixtureUid?: number | null;
   usedInPaths: number;
 };
 
@@ -111,8 +111,8 @@ export function AccuracyItemCard({ item }: { item: LibraryItem }) {
                 ? "Not in a path"
                 : `In ${item.usedInPaths} path${item.usedInPaths === 1 ? "" : "s"}`}
             </span>
-            {item.matchSlug && (
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-slate-600">{item.matchSlug}</span>
+            {item.fixtureUid && (
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-slate-600">Fixture {item.fixtureUid}</span>
             )}
             {item.hasVideo && (
               <span className="inline-flex items-center gap-1 text-slate-500">

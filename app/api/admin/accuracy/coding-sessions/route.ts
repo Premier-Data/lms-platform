@@ -5,6 +5,7 @@ import { isMatchSlug, isToolUserId, listSessions } from "@/lib/accuracy/coding-t
 import { toolFailure } from "@/lib/accuracy/coding-tool/fetch-export";
 import { pickSession } from "@/lib/accuracy/coding-tool/select-session";
 import { isUuid } from "@/lib/accuracy/structure";
+import { resolveMatchSlug } from "@/lib/accuracy/fixture-link";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -31,12 +32,7 @@ export async function GET(request: Request) {
     const admin = createAdminClient();
     const { data: step } = await admin.from("path_accuracy_steps").select("item_id").eq("id", stepId).maybeSingle();
     if (!step) return bad("Step not found", 404);
-    const { data: item } = await admin
-      .from("accuracy_items")
-      .select("match_slug")
-      .eq("id", step.item_id)
-      .maybeSingle();
-    matchSlug = (item as { match_slug?: string | null } | null)?.match_slug ?? null;
+    matchSlug = await resolveMatchSlug(admin, step.item_id as string);
     if (!matchSlug) return bad("This item has no match slug");
     codingUserId = codingUserId || (await loadCoderIds(admin, [userId])).get(userId) || null;
     if (!codingUserId) return bad("No coding-tool ID stored for this learner");

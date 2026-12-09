@@ -6,6 +6,7 @@ import { planRow } from "@/lib/accuracy/master-import";
 import { parseMasterJson } from "@/lib/accuracy/master-json";
 import { saveMaster } from "@/lib/accuracy/save-master";
 import { isUuid } from "@/lib/accuracy/structure";
+import { resolveMatchSlug } from "@/lib/accuracy/fixture-link";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -32,8 +33,7 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   const { data: item } = await admin.from("accuracy_items").select("id, sport_id").eq("id", itemId).maybeSingle();
   if (!item) return bad("Item not found", 404);
-  const { data: slugRow } = await admin.from("accuracy_items").select("match_slug").eq("id", itemId).maybeSingle();
-  const storedSlug = (slugRow as { match_slug?: string | null } | null)?.match_slug ?? null;
+  const storedSlug = await resolveMatchSlug(admin, itemId);
   const matchSlug = suppliedSlug ?? storedSlug;
   if (!matchSlug) return bad("This item has no match slug");
   const { data: sport } = await admin.from("accuracy_sports").select("key").eq("id", item.sport_id).maybeSingle();

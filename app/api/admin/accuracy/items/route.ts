@@ -6,6 +6,12 @@ import { cleanItemInput } from "@/lib/accuracy/items";
 import { isUuid } from "@/lib/accuracy/structure";
 import { loadItems } from "@/lib/accuracy/admin-data";
 import { saveMaster } from "@/lib/accuracy/save-master";
+import {
+  isMissingFixtureColumn,
+  loadExistingLink,
+  MIGRATION_014_NOTE,
+  prepareFixtureFields,
+} from "@/lib/accuracy/fixture-link";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +82,8 @@ async function categoryInfo(
 }
 
 // POST /api/admin/accuracy/items
-//   JSON: { kind, sport_id, title, round_id?, category_id?, video_url? }  create an item
+//   JSON: { kind, sport_id, title, round_id?, category_id?, video_url?, fixture_uid? }  create an item
+//   fixture_uid is checked against the Coder API and the match slug is derived from it (match_slug input is ignored)
 //   multipart: item_id + file (master JSON, max 4 MB) + optional xml_window ("true"/"false")  upload or replace the master
 export async function POST(request: Request) {
   const user = await verifyAdmin();
@@ -119,36 +126,58 @@ export async function POST(request: Request) {
   if (!body || typeof body !== "object") return bad("Invalid body");
   const checked = cleanItemInput(body, await categoryInfo(admin, body.category_id));
   if (!checked.ok) return bad(checked.error);
-  const { data, error } = await admin
+  const prepared = await prepareFixtureFields(checked.fields, null);
+  if (!prepared.ok) return bad(prepared.error, prepared.status);
+  let warning = prepared.warning;
+  let result = await admin
     .from("accuracy_items")
-    .insert({ ...checked.fields, created_by: user.id })
+    .insert({ ...prepared.fields, created_by: user.id })
     .select()
     .single();
-  if (error) return bad(error.message, 500);
-  return NextResponse.json({ item: data });
+  if (result.error && "fixture_uid" in prepared.fields && isMissingFixtureColumn(result.error)) {
+    // Before migration 014: keep working with the derived match slug only.
+    const { fixture_uid: _dropped, ...withoutUid } = prepared.fields;
+    void _dropped;
+    result = await admin
+      .from("accuracy_items")
+      .insert({ ...withoutUid, created_by: user.id })
+      .select()
+      .single();
+    warning = MIGRATION_014_NOTE;
+  }
+  if (result.error) return bad(result.error.message, 500);
+  return NextResponse.json({ item: result.data, fixture: prepared.fixture, warning });
 }
 
-// PUT /api/admin/accuracy/items  { id, kind, sport_id, title, round_id?, category_id?, video_url? }
+// PUT /api/admin/accuracy/items  { id, kind, sport_id, title, round_id?, category_id?, video_url?, fixture_uid? }
 export async function PUT(request: Request) {
   const user = await verifyAdmin();
   if (!user) return forbidden();
   const body = await request.json().catch(() => null);
   if (!body || !isUuid(body.id)) return bad("id is required");
   const admin = createAdminClient();
-  const { data: existing } = await admin
-    .from("accuracy_items")
-    .select("id")
-    .eq("id", body.id)
-    .maybeSingle();
-  if (!existing) return bad("Item not found", 404);
+  const existing = await loadExistingLink(admin, body.id);
+  if (!existing.exists) return bad("Item not found", 404);
   const checked = cleanItemInput(body, await categoryInfo(admin, body.category_id));
   if (!checked.ok) return bad(checked.error);
-  const { error } = await admin
+  const prepared = await prepareFixtureFields(checked.fields, existing);
+  if (!prepared.ok) return bad(prepared.error, prepared.status);
+  let warning = prepared.warning;
+  let result = await admin
     .from("accuracy_items")
-    .update({ ...checked.fields, updated_at: new Date().toISOString() })
+    .update({ ...prepared.fields, updated_at: new Date().toISOString() })
     .eq("id", body.id);
-  if (error) return bad(error.message, 500);
-  return NextResponse.json({ success: true });
+  if (result.error && "fixture_uid" in prepared.fields && isMissingFixtureColumn(result.error)) {
+    const { fixture_uid: _dropped, ...withoutUid } = prepared.fields;
+    void _dropped;
+    result = await admin
+      .from("accuracy_items")
+      .update({ ...withoutUid, updated_at: new Date().toISOString() })
+      .eq("id", body.id);
+    warning = MIGRATION_014_NOTE;
+  }
+  if (result.error) return bad(result.error.message, 500);
+  return NextResponse.json({ success: true, fixture: prepared.fixture, warning });
 }
 
 // DELETE /api/admin/accuracy/items?id=...

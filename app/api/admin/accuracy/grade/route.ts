@@ -5,6 +5,7 @@ import { DEFAULT_TOLERANCE } from "@/lib/accuracy/compare/grade";
 import { gradeAttempt } from "@/lib/accuracy/grade-attempt";
 import { MAX_UPLOAD_BYTES, parseMasterJson } from "@/lib/accuracy/master-json";
 import { isUuid } from "@/lib/accuracy/structure";
+import { resolveMatchSlug } from "@/lib/accuracy/fixture-link";
 import { loadCoderIds, setCoderId } from "@/lib/accuracy/coder-ids";
 import { isSessionId, isToolUserId } from "@/lib/accuracy/coding-tool/client";
 import { fetchLearnerExport } from "@/lib/accuracy/coding-tool/fetch-export";
@@ -122,12 +123,7 @@ export async function POST(request: Request) {
   let learnerJson: string;
   let learnerFileName: string;
   if (fromTool) {
-    const { data: slugRow } = await admin
-      .from("accuracy_items")
-      .select("match_slug")
-      .eq("id", step.item_id)
-      .maybeSingle();
-    const matchSlug = (slugRow as { match_slug?: string | null } | null)?.match_slug ?? null;
+    const matchSlug = await resolveMatchSlug(admin, step.item_id as string);
     if (!matchSlug) return bad("This item has no match slug");
     const stored = (await loadCoderIds(admin, [learnerId])).get(learnerId) ?? null;
     const useId = codingUserId ?? stored;

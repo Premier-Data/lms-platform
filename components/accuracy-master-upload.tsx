@@ -11,15 +11,16 @@ export function AccuracyMasterUpload({
   fileName,
   uploadedAt,
   matchSlug,
+  fixtureUid,
 }: {
   itemId: string;
   fileName: string | null;
   uploadedAt: string | null;
   matchSlug?: string | null;
+  fixtureUid?: number | null;
 }) {
   const router = useRouter();
   const t = useTranslations("accuracyBuilder");
-  const [slug, setSlug] = useState(matchSlug ?? "");
   const [sessionId, setSessionId] = useState("");
   const [fetching, setFetching] = useState(false);
   const [fetchError, setFetchError] = useState("");
@@ -95,7 +96,6 @@ export function AccuracyMasterUpload({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           item_id: itemId,
-          match_slug: slug.trim() || undefined,
           session_id: sessionId.trim() || undefined,
           confirm_replace: confirmReplace || undefined,
         }),
@@ -194,15 +194,12 @@ export function AccuracyMasterUpload({
       <div className="mt-5 border-t border-slate-100 pt-4">
         <h3 className="text-sm font-semibold text-slate-900">{t("muFetchTitle")}</h3>
         <div className="mt-2 flex flex-wrap items-end gap-3">
-          <label className="text-sm text-slate-700">
-            {t("muMatchSlug")}
-            <input
-              className="mt-1 block w-44 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-pd-red focus:outline-none"
-              value={slug}
-              placeholder="pd-815-32797"
-              onChange={(e) => setSlug(e.target.value)}
-            />
-          </label>
+          <div className="text-sm text-slate-700">
+            {t("muFixtureId")}
+            <p className="mt-1 w-44 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-700">
+              {fixtureUid ?? "-"}
+            </p>
+          </div>
           <label className="text-sm text-slate-700">
             {t("muSessionId")}
             <input
@@ -214,7 +211,7 @@ export function AccuracyMasterUpload({
           <button
             type="button"
             onClick={fetchMaster}
-            disabled={fetching || !slug.trim()}
+            disabled={fetching || (!fixtureUid && !matchSlug)}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
           >
             {fetching ? <Loader2 size={16} className="animate-spin" /> : <CloudDownload size={16} />}
@@ -222,6 +219,7 @@ export function AccuracyMasterUpload({
           </button>
         </div>
         <p className="mt-2 text-xs text-slate-500">{t("muFetchHint")}</p>
+        {!fixtureUid && <p className="mt-1 text-xs text-amber-700">{t("muNoFixture")}</p>}
         {fetchNote && <p className="mt-2 text-sm text-green-700">{fetchNote}</p>}
         {fetchError && <p className="mt-2 whitespace-pre-wrap text-sm text-red-600">{fetchError}</p>}
       </div>
