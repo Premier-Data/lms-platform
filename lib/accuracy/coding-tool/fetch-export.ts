@@ -102,7 +102,7 @@ export async function fetchMasterExport(
     if (!id) {
       const list = await deps.listSessions({ matchSlug: input.matchSlug, userId: STATS_USER_ID });
       const pick = pickStatsSession(list);
-      if (!pick.ok) return { ok: false, status: 404, error: `No master session for ${input.matchSlug}` };
+      if (!pick.ok) return { ok: false, status: 404, error: `No master (stats) session for ${input.matchSlug} in the old coding tool. If this match is coded in Premier Data Coder, use "Fetch master from Premier Data Coder" below.` };
       id = pick.session.id;
       reason = pick.reason;
     }

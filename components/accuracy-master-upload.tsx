@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { CheckCircle2, CloudDownload, FileJson, Loader2, Upload } from "lucide-react";
 import { ITEM_STATUS_LABEL, itemStatus } from "@/lib/accuracy/items";
+import { fixtureUidFromFileName } from "@/lib/accuracy/coder-api/file-name";
+import { AccuracyMasterMerge } from "@/components/accuracy-master-merge";
 
 export function AccuracyMasterUpload({
   itemId,
@@ -29,6 +31,8 @@ export function AccuracyMasterUpload({
   const [error, setError] = useState("");
   const [statCount, setStatCount] = useState<number | null>(null);
   const status = itemStatus(fileName !== null);
+  const masterFixture = fixtureUidFromFileName(fileName);
+  const fixtureMismatch = !!fixtureUid && masterFixture !== null && masterFixture !== fixtureUid;
   // "Master from SportsCode XML (per-stat windows)": off grades start = end, on grades start..start+window per stat.
   const [xmlWindow, setXmlWindow] = useState(false);
   const [windowBusy, setWindowBusy] = useState(false);
@@ -190,7 +194,13 @@ export function AccuracyMasterUpload({
         </span>
       </label>
       {windowNote && <p className="mt-1 text-xs text-green-700">{windowNote}</p>}
+      {fixtureMismatch && (
+        <p role="alert" className="mt-3 text-sm text-amber-700">
+          {t("mmFixtureMismatch", { master: masterFixture ?? 0, item: fixtureUid ?? 0 })}
+        </p>
+      )}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      {fileName && <AccuracyMasterMerge itemId={itemId} />}
       <div className="mt-5 border-t border-slate-100 pt-4">
         <h3 className="text-sm font-semibold text-slate-900">{t("muFetchTitle")}</h3>
         <div className="mt-2 flex flex-wrap items-end gap-3">

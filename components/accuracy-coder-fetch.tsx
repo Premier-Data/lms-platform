@@ -84,32 +84,44 @@ export function AccuracyCoderFetch({
     setFixtures(data.fixtures as Fixture[]);
   }
 
-  async function call(mode: "preview" | "save") {
+  async function call(mode: "preview" | "save", fixtureUid: string = uid) {
     setBusy(mode);
     setError("");
     setNote("");
-    const res = await fetch("/api/admin/accuracy/masters/coder-fetch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ item_id: itemId, fixture_uid: Number(uid), mode, confirm_replace: confirm }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setBusy(null);
-    if (!res.ok) {
-      setError((data.error as string) ?? t("cfFailed"));
-      return;
-    }
-    if (mode === "preview") {
-      setPreview(data as Preview);
+    try {
+      const res = await fetch("/api/admin/accuracy/masters/coder-fetch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item_id: itemId, fixture_uid: Number(fixtureUid), mode, confirm_replace: confirm }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (mode === "preview") setPreview(null);
+        setError(typeof data.error === "string" && data.error ? data.error : `${t("cfFailed")} (${res.status})`);
+        return;
+      }
+      if (mode === "preview") {
+        setPreview(data as Preview);
+        setConfirm(false);
+        return;
+      }
+      setPreview(null);
       setConfirm(false);
-      return;
+      setNote([t("cfSaved", { file: String(data.file_name ?? ""), count: Number(data.events ?? 0) }), data.note].filter(Boolean).join(" "));
+      router.refresh();
+    } catch {
+      setError(t("cfFailed"));
+    } finally {
+      setBusy(null);
     }
+  }
+  function pick(f: Fixture) {
+    const id = String(f.uid);
+    setUid(id);
     setPreview(null);
     setConfirm(false);
-    setNote([t("cfSaved", { file: String(data.file_name ?? ""), count: Number(data.events ?? 0) }), data.note].filter(Boolean).join(" "));
-    router.refresh();
+    void call("preview", id);
   }
-
   const needle = search.trim().toLowerCase();
   const shown = (fixtures ?? []).filter(
     (f) =>
@@ -143,6 +155,52 @@ export function AccuracyCoderFetch({
         </button>
       </div>
 
+      {busy === "preview" && (
+        <p className="mt-3 flex items-center gap-2 text-sm text-slate-600" role="status">
+          <Loader2 size={14} className="animate-spin" />
+          {t("cfLoading")}
+        </p>
+      )}
+      {error && <p role="alert" className="mt-3 whitespace-pre-wrap text-sm text-red-600">{error}</p>}
+      {note && <p className="mt-3 text-sm text-green-700">{note}</p>}
+      {preview && (
+        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+          <p className="font-medium text-slate-900">
+            {preview.fixture.homeTeam} {preview.fixture.homeScore ?? "-"} : {preview.fixture.awayScore ?? "-"}{" "}
+            {preview.fixture.awayTeam}
+          </p>
+          <p className="text-xs text-slate-500">
+            {preview.fixture.competitionName}
+            {preview.fixture.round ? ` / ${preview.fixture.round}` : ""} / {preview.fixture.date}
+          </p>
+          <p className="mt-2">{t("cfEvents", { count: preview.events })}</p>
+          <p className="text-xs text-slate-500">
+            {t("cfSession", { id: preview.session.id, count: preview.session.sessionCount })}
+          </p>
+          <p className="text-xs text-slate-500">{t("cfTiming", { seconds: preview.window_lead_seconds })}</p>
+          <p className="text-xs text-slate-500">
+            {t("cfPeriods", {
+              list: preview.periods.map((p) => `${p.period}: ${p.events} (+${p.offset}s)`).join(", "),
+            })}
+          </p>
+          {preview.skipped_unknown_team > 0 && (
+            <p className="text-xs text-amber-700">{t("cfSkipped", { count: preview.skipped_unknown_team })}</p>
+          )}
+          <p className="mt-2 text-xs text-slate-600">
+            {preview.stats.map((s) => `${s.name} ${s.count}`).join(", ")}
+          </p>
+          {preview.will_replace && (
+            <label className="mt-3 flex items-start gap-2 text-amber-800">
+              <input type="checkbox" className="mt-1" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
+              <span>{t("cfReplace", { file: preview.current_file ?? "" })}</span>
+            </label>
+          )}
+          <button type="button" className={`${btn} mt-3`} disabled={!canSave || busy !== null} onClick={() => call("save")}>
+            {busy === "save" ? <Loader2 size={16} className="animate-spin" /> : null}
+            {hasMaster ? t("cfSaveReplace") : t("cfSave")}
+          </button>
+        </div>
+      )}
       <details className="mt-4 rounded-xl border border-slate-200 p-3">
         <summary className="cursor-pointer text-sm font-medium text-slate-700">{t("cfFind")}</summary>
         <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -184,11 +242,11 @@ export function AccuracyCoderFetch({
                   <li key={f.uid}>
                     <button
                       type="button"
-                      className="flex w-full flex-wrap items-center gap-x-3 px-3 py-2 text-left hover:bg-slate-50"
-                      onClick={() => {
-                        setUid(String(f.uid));
-                        setPreview(null);
-                      }}
+                      disabled={busy !== null}
+                      className={`flex w-full flex-wrap items-center gap-x-3 px-3 py-2 text-left hover:bg-slate-50 disabled:opacity-50 ${
+                        uid === String(f.uid) ? "bg-slate-100" : ""
+                      }`}
+                      onClick={() => pick(f)}
                     >
                       <span className="font-mono text-slate-900">{f.uid}</span>
                       <span className="text-slate-500">{f.date}</span>
@@ -208,47 +266,6 @@ export function AccuracyCoderFetch({
         )}
       </details>
 
-      {error && <p className="mt-3 whitespace-pre-wrap text-sm text-red-600">{error}</p>}
-      {note && <p className="mt-3 text-sm text-green-700">{note}</p>}
-
-      {preview && (
-        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-          <p className="font-medium text-slate-900">
-            {preview.fixture.homeTeam} {preview.fixture.homeScore ?? "-"} : {preview.fixture.awayScore ?? "-"}{" "}
-            {preview.fixture.awayTeam}
-          </p>
-          <p className="text-xs text-slate-500">
-            {preview.fixture.competitionName}
-            {preview.fixture.round ? ` / ${preview.fixture.round}` : ""} / {preview.fixture.date}
-          </p>
-          <p className="mt-2">{t("cfEvents", { count: preview.events })}</p>
-          <p className="text-xs text-slate-500">
-            {t("cfSession", { id: preview.session.id, count: preview.session.sessionCount })}
-          </p>
-          <p className="text-xs text-slate-500">{t("cfTiming", { seconds: preview.window_lead_seconds })}</p>
-          <p className="text-xs text-slate-500">
-            {t("cfPeriods", {
-              list: preview.periods.map((p) => `${p.period}: ${p.events} (+${p.offset}s)`).join(", "),
-            })}
-          </p>
-          {preview.skipped_unknown_team > 0 && (
-            <p className="text-xs text-amber-700">{t("cfSkipped", { count: preview.skipped_unknown_team })}</p>
-          )}
-          <p className="mt-2 text-xs text-slate-600">
-            {preview.stats.map((s) => `${s.name} ${s.count}`).join(", ")}
-          </p>
-          {preview.will_replace && (
-            <label className="mt-3 flex items-start gap-2 text-amber-800">
-              <input type="checkbox" className="mt-1" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
-              <span>{t("cfReplace", { file: preview.current_file ?? "" })}</span>
-            </label>
-          )}
-          <button type="button" className={`${btn} mt-3`} disabled={!canSave || busy !== null} onClick={() => call("save")}>
-            {busy === "save" ? <Loader2 size={16} className="animate-spin" /> : null}
-            {hasMaster ? t("cfSaveReplace") : t("cfSave")}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { gradeJsonPair } from "../compare/grade";
 import { parseMasterJson } from "../master-json";
 import { fixtureUidFromFileName } from "./file-name";
 import { coderToExportJson } from "./to-export";
@@ -73,7 +74,76 @@ describe("coderToExportJson", () => {
     expect(r.info.skippedUnknownTeam).toBe(1);
   });
 
-  it("maps a header shot to two rows and counts by stat code", () => {
+  it("ignores own goal and restart / drop ball events without failing", () => {
+    const r = convert([
+      ev({}),
+      ev({ eventId: "own-goal", label: "Own Goal", outcome: null }),
+      ev({ eventId: "restart", label: "Restart", outcome: "Drop Ball" }),
+      ev({ eventId: "restart", label: "Restart", outcome: null }),
+    ]);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.info.events).toBe(1);
+    expect(Object.keys(r.info.byCode)).toEqual(["Pass"]);
+    expect(r.info.skippedUnknownTeam).toBe(0);
+  });
+  it("maps the fixture 32797 Coder combinations by label where the outcome is ambiguous", () => {
+    const cases: [string, string, string | null, string, string][] = [
+      ["pass", "Short Pass Successful", "Successful", "ShortPassEffective", "Pass"],
+      ["pass", "Short Pass Unsuccessful", "Unsuccessful", "ShortPassIneffective", "Pass"],
+      ["pass", "Long Pass Successful", "Successful", "LongPassEffective", "Pass"],
+      ["pass", "Long Pass Unsuccessful", "Unsuccessful", "LongPassIneffective", "Pass"],
+      ["through-ball", "Through Ball Successful", "Successful", "ThroughBallEffective", "Through Ball"],
+      ["through-ball", "Through Ball Unsuccessful", "Unsuccessful", "ThroughBallIneffective", "Through Ball"],
+      ["cross", "Cross Successful", "Successful", "CrossEffective", "Cross"],
+      ["cross", "Cross Unsuccesful", "Unsuccessful", "CrossIneffective", "Cross"],
+      ["shot", "Shot Saved", "On Target", "ShotSaved", "Shot"],
+      ["shot", "Shot Off Target", "Off Target", "ShotOffTarget", "Shot"],
+      ["shot", "Shot Blocked", "Off Target", "ShotBlocked", "Shot"],
+      ["keeper", "Save", null, "Save", "Save"],
+      ["keeper", "Claimed", null, "Claimed", "Claimed"],
+      ["keeper", "Keeper Throw Successful", null, "KeeperThrowSuccessful", "Keeper Throw Successful"],
+      ["keeper", "Goal Kick Successful", null, "GoalKickSuccessful", "Goal Kick Successful"],
+      ["kick-off", "Kick Off", null, "KickOff", "Kick Off"],
+      ["corner", "Corner", null, "Corner", "Corner"],
+      ["rebound", "Rebound", null, "rebound", "Rebound"],
+      ["catch", "Catch", null, "catch", "Catch"],
+      ["punch", "Punch", null, "punch", "Punch"],
+      ["goalkickunsuccessful", "Goal Kick Unsuccessful", null, "goalkickunsuccessful", "Goal Kick Unsuccessful"],
+      ["freekickshot", "Free Kick Shot", null, "freekickshot", "Free Kick Shot"],
+      ["penalty", "Penalty", null, "Penalty", "Penalty"],
+    ];
+    const r = convert(cases.map(([eventId, label, outcome]) => ev({ eventId, label, outcome })));
+    if (!r.ok) throw new Error(r.message);
+    const out = (JSON.parse(r.json) as { allStatistics: { statTypeCode: string; statTypeName: string }[] }).allStatistics;
+    expect(out.map((x) => [x.statTypeCode, x.statTypeName])).toEqual(cases.map((c) => [c[3], c[4]]));
+  });
+  it("keeper events grade as distinct stats, exact against analyst Claimed / KeeperThrowSuccessful / GoalKickSuccessful", () => {
+    const keeper = ["Save", "Claimed", "Keeper Throw Successful", "Goal Kick Successful"];
+    const r = convert(keeper.map((label, i) => ev({ id: `k${i}`, eventId: "keeper", label, outcome: null, clock: 100 + i * 30, playerNumber: 1 })));
+    if (!r.ok) throw new Error(r.message);
+    const master = JSON.parse(r.json) as { allStatistics: Record<string, unknown>[] };
+    const analystCodes = ["Save", "Claimed", "KeeperThrowSuccessful", "GoalKickSuccessful"];
+    const analyst = JSON.stringify({
+      ...master,
+      allStatistics: master.allStatistics.map((e, i) => ({ ...e, statTypeCode: analystCodes[i], statTypeName: keeper[i] })),
+    });
+    const g = gradeJsonPair(r.json, analyst, { tolerance: 3, sport: "soccer" });
+    expect(g).not.toBeNull();
+    expect(g!.rows.map((x) => [x.status, x.master?.stat])).toEqual([
+      ["exact", "Saves"],
+      ["exact", "Claims"],
+      ["exact", "Keeper Throws Successful"],
+      ["exact", "Goal Kicks Successful"],
+    ]);
+  });
+  it("names an unknown combination with its own label", () => {
+    const r = convert([
+      ev({ eventId: "pass", label: "Medium Pass Successful", outcome: "Successful" }),
+      ev({ eventId: "pass", label: "Short Pass Successful", outcome: "Successful" }),
+    ]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toContain("Medium Pass Successful / Successful (x1)");
+  });  it("maps a header shot to two rows and counts by stat code", () => {
     const r = convert([ev({ eventId: "header-shot", outcome: "Saved", label: "Header Shot" })]);
     if (!r.ok) throw new Error(r.message);
     expect(r.info.byCode).toEqual({ Header: 1, ShotSaved: 1 });

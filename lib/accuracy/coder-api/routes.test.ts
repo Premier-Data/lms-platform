@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   saved: [] as Record<string, unknown>[],
   apiError: null as null | { code: string; message: string },
   calls: [] as string[],
+  crash: false,
 }));
 
 vi.mock("@/lib/accuracy/auth", async () => {
@@ -24,7 +25,12 @@ vi.mock("@/lib/accuracy/auth", async () => {
         : { response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) },
   };
 });
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => adminClient(state.db, { users: {} }) }));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => {
+    if (state.crash) throw new Error("boom");
+    return adminClient(state.db, { users: {} });
+  },
+}));
 vi.mock("@/lib/accuracy/save-master", () => ({
   saveMaster: async (_a: unknown, input: Record<string, unknown>) => {
     state.saved.push(input);
@@ -90,6 +96,7 @@ beforeEach(() => {
   state.saved = [];
   state.apiError = null;
   state.calls = [];
+  state.crash = false;
   events = [ev({}), ev({ eventId: "tackle", outcome: "Successful", label: "Tackle", clock: 130 }), ev({ team: "unknown" })];
   state.db = makeDb({
     accuracy_items: [{ id: ITEM, sport_id: SPORT, match_slug: null }],
@@ -214,6 +221,26 @@ describe("POST /api/admin/accuracy/masters/coder-fetch", () => {
     expect(state.saved).toHaveLength(0);
   });
 
+  it("preview returns the unknown-stat and API errors to the client with their message", async () => {
+    events = [ev({ eventId: "wombat", label: "Wombat Kick", outcome: "Lost" })];
+    const r = await post({ item_id: ITEM, fixture_uid: 1, mode: "preview" });
+    expect(r.res.status).toBe(422);
+    expect(r.body.error).toContain("Wombat Kick / Lost (x1)");
+    state.apiError = { code: "unauthorized", message: "The Coder API rejected the key (401)." };
+    const u = await post({ item_id: ITEM, fixture_uid: 1, mode: "preview" });
+    expect(u.res.status).toBe(502);
+    expect(u.body.error).toContain("401");
+    state.apiError = { code: "not_configured", message: "CODER_API_KEY is not set on the server." };
+    const n = await post({ item_id: ITEM, fixture_uid: 1, mode: "preview" });
+    expect(n.res.status).toBe(503);
+    expect(n.body.error).toContain("CODER_API_KEY");
+  });
+  it("answers an unexpected server failure with a JSON error, not an empty response", async () => {
+    state.crash = true;
+    const r = await post({ item_id: ITEM, fixture_uid: 1, mode: "preview" });
+    expect(r.res.status).toBe(500);
+    expect(typeof r.body.error).toBe("string");
+  });
   it("422 when the session has no events", async () => {
     events = [];
     expect((await post({ item_id: ITEM, fixture_uid: 1, mode: "preview" })).res.status).toBe(422);

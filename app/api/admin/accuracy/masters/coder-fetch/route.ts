@@ -15,12 +15,17 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   const b = body as Record<string, unknown>;
-  const out = await handleFetchMaster(createAdminClient(), {
-    itemId: b.item_id,
-    fixtureUid: b.fixture_uid,
-    mode: b.mode,
-    confirmReplace: b.confirm_replace,
-    userId: auth.viewer.userId,
-  });
-  return NextResponse.json(out.body, { status: out.status });
+  try {
+    const out = await handleFetchMaster(createAdminClient(), {
+      itemId: b.item_id,
+      fixtureUid: b.fixture_uid,
+      mode: b.mode,
+      confirmReplace: b.confirm_replace,
+      userId: auth.viewer.userId,
+    });
+    return NextResponse.json(out.body, { status: out.status });
+  } catch {
+    // Always answer with JSON so the page shows a message instead of failing silently.
+    return NextResponse.json({ error: "The master could not be fetched because of a server error. Try again." }, { status: 500 });
+  }
 }

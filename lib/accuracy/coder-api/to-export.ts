@@ -5,7 +5,7 @@
 // action - 5 s to action + 5 s. So relativeTime = max(0, round(clock) - 5) and the caller stores the
 // result with the XML window marker on. Periods (decision 4): the clock has been continuous across
 // halves, so no offset is added, unless a later period restarts below the end of the previous one.
-import { IGNORED_EVENT_IDS, STAT_MAP, statKey } from "../coding-tool/stat-map";
+import { IGNORED_EVENT_IDS, lookupStat, statKey } from "../coding-tool/stat-map";
 import type { CoderEvent } from "./types";
 
 /** Seconds between the action and the start of its XML window. */
@@ -29,7 +29,7 @@ export type CoderConvertInfo = {
 
 export type CoderConvertResult =
   | { ok: true; json: string; info: CoderConvertInfo }
-  | { ok: false; missing: { eventId: string; outcome: string | null; count: number }[]; message: string };
+  | { ok: false; missing: { eventId: string; outcome: string | null; label: string | null; count: number }[]; message: string };
 
 const HOME_UID = 1;
 const AWAY_UID = 2;
@@ -71,20 +71,19 @@ export function coderToExportJson(input: CoderConvertInput): CoderConvertResult 
     used.push(e);
   }
 
-  const unknown = new Map<string, { eventId: string; outcome: string | null; count: number }>();
+  const unknown = new Map<string, { eventId: string; outcome: string | null; label: string | null; count: number }>();
   for (const e of used) {
     const outcome = e.outcome ?? null;
-    const k = statKey(e.eventId, outcome);
-    if (STAT_MAP[k]) continue;
+    if (lookupStat(e.eventId, outcome, e.label)) continue;
+    const k = `${statKey(e.eventId, outcome)}|${e.label ?? ""}`;
     const cur = unknown.get(k);
     if (cur) cur.count += 1;
-    else unknown.set(k, { eventId: e.eventId, outcome, count: 1 });
+    else unknown.set(k, { eventId: e.eventId, outcome, label: e.label ?? null, count: 1 });
   }
   if (unknown.size > 0) {
     const missing = [...unknown.values()];
-    const label = new Map(used.map((e) => [e.eventId, e.label]));
     const list = missing
-      .map((m) => `${label.get(m.eventId) ?? m.eventId}${m.outcome ? ` / ${m.outcome}` : ""} (x${m.count})`)
+      .map((m) => `${m.label ?? m.eventId}${m.outcome ? ` / ${m.outcome}` : ""} (x${m.count})`)
       .join(", ");
     return {
       ok: false,
@@ -100,7 +99,7 @@ export function coderToExportJson(input: CoderConvertInput): CoderConvertResult 
   const players = new Map<number, { playerName: string; playerNumber: number; teamUid: number; uid: number }>();
   let uid = 0;
   for (const e of used) {
-    const rows = STAT_MAP[statKey(e.eventId, e.outcome ?? null)];
+    const rows = lookupStat(e.eventId, e.outcome ?? null, e.label)!;
     const home = e.team === "home";
     const teamUid = home ? HOME_UID : AWAY_UID;
     const hasNumber = typeof e.playerNumber === "number";
