@@ -1,11 +1,11 @@
-// Converts a Coder API fixture session to the report JSON the grading engine reads
+﻿// Converts a Coder API fixture session to the report JSON the grading engine reads
 // (allStatistics + allParticipants, see compare/json-adapter.ts).
 //
 // Timing (decision 3): the API clock is the action moment, a SportsCode XML window runs from
 // action - 5 s to action + 5 s. So relativeTime = max(0, round(clock) - 5) and the caller stores the
 // result with the XML window marker on. Periods (decision 4): the clock has been continuous across
 // halves, so no offset is added, unless a later period restarts below the end of the previous one.
-import { IGNORED_EVENT_IDS, lookupStat, statKey } from "../coding-tool/stat-map";
+import { isIgnoredEventId, lookupStat, statKey } from "../coding-tool/stat-map";
 import type { CoderEvent } from "./types";
 
 /** Seconds between the action and the start of its XML window. */
@@ -63,7 +63,7 @@ export function coderToExportJson(input: CoderConvertInput): CoderConvertResult 
   let skippedUnknownTeam = 0;
   const used: CoderEvent[] = [];
   for (const e of events) {
-    if (IGNORED_EVENT_IDS.has(e.eventId)) continue;
+    if (isIgnoredEventId(e.eventId)) continue;
     if (e.team !== "home" && e.team !== "away") {
       skippedUnknownTeam += 1;
       continue;

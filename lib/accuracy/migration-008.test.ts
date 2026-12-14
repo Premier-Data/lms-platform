@@ -106,7 +106,11 @@ describe("migration 008", () => {
     );
     const pick = (sport: string) => rows.filter((r) => r.sport === sport).map(({ code, name, group }) => ({ code, name, group }));
     expect(pick("aussie_rules")).toEqual(AFL_STATS.map((s) => ({ ...s })));
-    expect(pick("soccer")).toEqual(SOCCER_STATS.map((s) => ({ ...s })));
+    // 015 moves the four duel stats from General Play to Other; 008 itself is unchanged.
+    const MOVED_BY_015 = ["AerialWin", "AerialLoss", "GroundDuelWin", "GroundDuelLoss"];
+    expect(pick("soccer")).toEqual(
+      SOCCER_STATS.map((s) => ({ ...s, group: MOVED_BY_015.includes(s.code) ? "General Play" : s.group }))
+    );
   });
 
   it("seeds sports and matches legacy stats by code or name", () => {

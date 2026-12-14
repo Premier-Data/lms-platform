@@ -1,9 +1,10 @@
-// Adds the stat types of an old master to the current master of a check. Pure.
+﻿// Adds the stat types of an old master to the current master of a check. Pure.
 //
 // The current master wins: its events are never changed or dropped. Events of the chosen stat types are
 // copied from the old master. By default only the types the current master is missing are chosen.
 // Times are never shifted unless the caller passes an offset, and a likely offset is only reported.
 import { extractStats, MAX_UPLOAD_BYTES, parseMasterJson, type FoundStat } from "./master-json";
+import { isIgnoredEventCode } from "./ignored-events";
 import { isMarkerCode } from "./stat-catalog";
 
 /** Events that are not graded stats. They are never copied from the old master. */
@@ -132,11 +133,11 @@ export function planStatMerge(currentJson: string, oldJson: string, opts: PlanOp
   const sport = opts.sportKey;
   if (opts.offset !== undefined && !Number.isFinite(opts.offset)) return { ok: false, error: "The offset must be a number" };
 
-  const gradable = (e: Ev) => !!codeOf(e) && !NOISE_CODES.has(codeOf(e)) && !isMarkerCode(sport, codeOf(e));
+  const gradable = (e: Ev) => !!codeOf(e) && !NOISE_CODES.has(codeOf(e)) && !isIgnoredEventCode(codeOf(e)) && !isMarkerCode(sport, codeOf(e));
   const curCounts = new Map<string, number>();
   for (const e of cur.allStatistics) if (gradable(e)) curCounts.set(codeOf(e), (curCounts.get(codeOf(e)) ?? 0) + 1);
 
-  const found = extractStats(oldJson, sport).filter((s) => !NOISE_CODES.has(s.code.trim().toLowerCase()));
+  const found = extractStats(oldJson, sport).filter((s) => !NOISE_CODES.has(s.code.trim().toLowerCase()) && !isIgnoredEventCode(s.code));
   if (found.length === 0) return { ok: false, error: "The old master has no stat events to add" };
   const missing = found.filter((s) => !curCounts.has(s.code.trim().toLowerCase())).map((s) => s.code.trim().toLowerCase());
   const known = new Set(found.map((s) => s.code.trim().toLowerCase()));

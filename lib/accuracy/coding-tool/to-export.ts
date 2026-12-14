@@ -1,6 +1,6 @@
 ﻿// Converts a coding-tool session to the export JSON the grading engine reads
 // (allStatistics + allParticipants, see compare/json-adapter.ts).
-import { IGNORED_EVENT_IDS, STAT_MAP, statKey } from "./stat-map";
+import { isIgnoredEventId, STAT_MAP, statKey } from "./stat-map";
 import type { ApiPlayer, ApiSession } from "./types";
 
 export type ConvertResult =
@@ -37,7 +37,7 @@ function participants(players: ApiPlayer[] | undefined, teamUid: number) {
 export function sessionToExportJson(session: ApiSession): ConvertResult {
   const unknown = new Map<string, { eventId: string; outcome: string | null; count: number }>();
   for (const e of session.events) {
-    if (IGNORED_EVENT_IDS.has(e.eventId)) continue;
+    if (isIgnoredEventId(e.eventId)) continue;
     const outcome = e.outcome ?? null;
     const k = statKey(e.eventId, outcome);
     if (STAT_MAP[k]) continue;
@@ -62,7 +62,7 @@ export function sessionToExportJson(session: ApiSession): ConvertResult {
   const byCode: Record<string, number> = {};
   let uid = 0;
   for (const e of session.events) {
-    if (IGNORED_EVENT_IDS.has(e.eventId)) continue;
+    if (isIgnoredEventId(e.eventId)) continue;
     const rows = STAT_MAP[statKey(e.eventId, e.outcome ?? null)];
     const home = e.team === "home";
     const teamUid = home ? HOME_UID : AWAY_UID;

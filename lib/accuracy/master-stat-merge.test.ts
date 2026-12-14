@@ -1,4 +1,4 @@
-// @vitest-environment node
+﻿// @vitest-environment node
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it } from "vitest";
 import { hasXmlWindowMarker } from "./compare/grade";
@@ -41,6 +41,27 @@ const oldMaster = (shift = 0) =>
   ]);
 
 describe("planStatMerge", () => {
+  it("ignores Own Goal and Drop Ball events of the old master (not listed, selected or added)", () => {
+    const old = report([
+      ev(1, "goal", 100),
+      ev(2, "touch", 150),
+      ev(3, "OwnGoal", 160),
+      ev(4, "own-goal", 161),
+      ev(5, "DropBall", 170),
+      ev(6, "restart", 171),
+    ]);
+    const p = planStatMerge(current(), old, { sportKey: "soccer" });
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    const codes = p.types.map((t) => t.code.toLowerCase());
+    expect(codes).toEqual(expect.arrayContaining(["touch"]));
+    for (const c of ["owngoal", "own-goal", "dropball", "restart"]) expect(codes).not.toContain(c);
+    expect(p.selected).toEqual(["touch"]);
+    const forced = planStatMerge(current(), old, { sportKey: "soccer", selected: ["owngoal", "dropball", "restart", "touch"] });
+    if (!forced.ok) throw new Error("plan failed");
+    expect(forced.selected).toEqual(["touch"]);
+    expect(JSON.stringify(forced)).not.toMatch(/OwnGoal|own-goal|DropBall|restart/);
+  });
   it("pre-selects only the stat types the current master is missing and drops noise", () => {
     const p = planStatMerge(current(), oldMaster(), { sportKey: "soccer" });
     expect(p.ok).toBe(true);

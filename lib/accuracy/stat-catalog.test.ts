@@ -56,10 +56,17 @@ describe("Soccer stat list", () => {
     for (const s of SOCCER_STATS) expect(s.name).toBe(defaultMapStatName("", s.code));
     expect(SOCCER_STATS.find((s) => s.code === "Carry")).toMatchObject({ name: "Carries", group: "Passing" });
     expect(new Set(SOCCER_STATS.map((s) => s.group))).toEqual(
-      new Set(["Passing", "General Play", "Event", "Goal Keeper", "Shots"])
+      new Set(["Passing", "General Play", "Event", "Goal Keeper", "Shots", "Other"])
     );
   });
 
+  it("lists ground and aerial duels under Other", () => {
+    for (const code of ["GroundDuelWin", "GroundDuelLoss", "AerialWin", "AerialLoss"]) {
+      expect(SOCCER_STATS.find((s) => s.code === code)!.group).toBe("Other");
+      expect(groupFor("soccer", code)).toBe("Other");
+    }
+    expect(groupFor("soccer", "Foul")).toBe("General Play");
+  });
   it("covers the soccer fixture except the unmapped generic 'shot'", () => {
     const known = new Set([...SOCCER_STATS.map((s) => s.code), ...SOCCER_MARKER_CODES].map((c) => c.toLowerCase()));
     const missing = [...codesIn(read("pd-819-34131-AI.json"))].filter((c) => !known.has(c.toLowerCase()));

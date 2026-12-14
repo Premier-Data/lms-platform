@@ -158,9 +158,13 @@ const SOCCER_CODES: readonly string[] = [
   "Goal",
 ];
 
+// Duel stats are listed under "Other" in the stat picker. Grading still uses the
+// adapter category (General Play), which is the dashboard's and is drift-checked.
+const SOCCER_OTHER_CODES: readonly string[] = ["AerialWin", "AerialLoss", "GroundDuelWin", "GroundDuelLoss"];
 export const SOCCER_STATS: readonly CatalogStat[] = SOCCER_CODES.map((code) => {
   const name = defaultMapStatName("", code);
-  return { code, name, group: defaultMapCategory(code, name) };
+  const group = SOCCER_OTHER_CODES.includes(code) ? "Other" : defaultMapCategory(code, name);
+  return { code, name, group };
 });
 
 export const SOCCER_MARKER_CODES: readonly string[] = [

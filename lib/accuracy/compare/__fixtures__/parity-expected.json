@@ -25,8 +25,8 @@
         },
         {
           "category": "General Play",
-          "total": 418,
-          "exact": 418,
+          "total": 417,
+          "exact": 417,
           "accuracy": 1
         },
         {
@@ -45,6 +45,12 @@
           "category": "Goal Keeper",
           "total": 19,
           "exact": 19,
+          "accuracy": 1
+        },
+        {
+          "category": "Other",
+          "total": 1,
+          "exact": 1,
           "accuracy": 1
         }
       ]
@@ -72,9 +78,9 @@
         },
         {
           "category": "General Play",
-          "total": 418,
-          "exact": 287,
-          "accuracy": 0.6866028708133971
+          "total": 417,
+          "exact": 286,
+          "accuracy": 0.6858513189448441
         },
         {
           "category": "Shots",
@@ -93,6 +99,12 @@
           "total": 19,
           "exact": 15,
           "accuracy": 0.7894736842105263
+        },
+        {
+          "category": "Other",
+          "total": 1,
+          "exact": 1,
+          "accuracy": 1
         }
       ]
     },
@@ -119,9 +131,9 @@
         },
         {
           "category": "General Play",
-          "total": 418,
-          "exact": 287,
-          "accuracy": 0.6866028708133971
+          "total": 417,
+          "exact": 286,
+          "accuracy": 0.6858513189448441
         },
         {
           "category": "Shots",
@@ -140,6 +152,12 @@
           "total": 19,
           "exact": 15,
           "accuracy": 0.7894736842105263
+        },
+        {
+          "category": "Other",
+          "total": 1,
+          "exact": 1,
+          "accuracy": 1
         }
       ]
     },
@@ -167,9 +185,9 @@
         },
         {
           "category": "General Play",
-          "total": 418,
-          "exact": 287,
-          "accuracy": 0.6866028708133971
+          "total": 417,
+          "exact": 286,
+          "accuracy": 0.6858513189448441
         },
         {
           "category": "Shots",
@@ -188,6 +206,12 @@
           "total": 19,
           "exact": 15,
           "accuracy": 0.7894736842105263
+        },
+        {
+          "category": "Other",
+          "total": 1,
+          "exact": 1,
+          "accuracy": 1
         }
       ]
     },

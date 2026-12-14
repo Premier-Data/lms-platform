@@ -1,7 +1,7 @@
 // @@COPY-HEADER-BEGIN
 // Verbatim copy of reporting-dashboard/reporting-ui/lib/comparison/json-adapter.ts
 // Source path: C:\Users\AndyDin\reporting-dashboard\reporting-ui\lib\comparison\json-adapter.ts
-// Source SHA-256 (at copy time): 5028bd16eb828bfe5c7bf7d2c06cf954740955fa3393558797547394c31e740f
+// Source SHA-256 (at copy time): f1dc5a183ac7899a7e97e3cf62317715077da694a63042d899db1d2d1b790a5d
 // Edits: none
 // Do not modify by hand. lib/accuracy/compare/drift.test.ts compares this file with the source.
 // @@COPY-HEADER-END
@@ -406,12 +406,12 @@ const STAT_CODE_MAP: Record<string, { stat: string; category: string }> = {
   // The S3 feed emits the code "Intercept" (singular); alias it so native
   // exports round-trip back to the same canonical label.
   intercept: { stat: "Intercepts", category: "General Play" },
-  aerialwin: { stat: "Aerial Wins", category: "General Play" },
-  aerialloss: { stat: "Aerial Losses", category: "General Play" },
+  aerialwin: { stat: "Aerial Wins", category: "Other" },
+  aerialloss: { stat: "Aerial Losses", category: "Other" },
   // Match the XML master's exact labels ("Ground Duels Won/Lost") so JSON and
   // XML masters pair.
-  groundduelwin: { stat: "Ground Duels Won", category: "General Play" },
-  groundduelloss: { stat: "Ground Duels Lost", category: "General Play" },
+  groundduelwin: { stat: "Ground Duels Won", category: "Other" },
+  groundduelloss: { stat: "Ground Duels Lost", category: "Other" },
   foul: { stat: "Fouls", category: "General Play" },
   fouldrawn: { stat: "Fouls Drawn", category: "General Play" },
   offside: { stat: "Offsides", category: "General Play" },

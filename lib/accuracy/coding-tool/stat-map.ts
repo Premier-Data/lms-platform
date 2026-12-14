@@ -1,11 +1,14 @@
-// Coding-tool (eventId, outcome) -> export rows. Built from the pd-815-32797
+﻿// Coding-tool (eventId, outcome) -> export rows. Built from the pd-815-32797
 // session and its exported JSON (same events, compared row by row).
 // A combination missing here makes the fetch fail and name it, so it can be added.
 
 export type ExportRow = { code: string; name: string };
+import { isIgnoredEventCode } from "../ignored-events";
 
 /** eventIds that carry no stat and are never exported. */
-export const IGNORED_EVENT_IDS: ReadonlySet<string> = new Set(["substitute", "start-half", "end-half", "own-goal", "restart"]);
+export const IGNORED_EVENT_IDS: ReadonlySet<string> = new Set(["substitute", "start-half", "end-half"]);
+/** True for eventIds the fetch skips: the no-stat ones above plus Own Goal / Drop Ball (shared with the master merge). */
+export const isIgnoredEventId = (eventId: string): boolean => IGNORED_EVENT_IDS.has(eventId) || isIgnoredEventCode(eventId);
 
 export const statKey = (eventId: string, outcome: string | null | undefined) => `${eventId}|${outcome ?? ""}`;
 
