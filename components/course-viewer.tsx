@@ -22,6 +22,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { QuestionBlockPlayer } from "@/components/question-block-player";
 import { RestrictedVideo } from "@/components/restricted-video";
+import { parseVideoBlock } from "@/lib/video-clip";
 import { useActiveTime } from "@/lib/use-active-time";
 import { readTimeSpent, readPageTime } from "@/lib/time-tracking";
 import {
@@ -987,9 +988,12 @@ function ContentBlock({
   if (block.block_type === "video") {
     if (!block.content) return null;
     // Can't be skipped through until it has been watched to the end once.
+    const clip = parseVideoBlock(block.content);
     return (
       <RestrictedVideo
-        url={block.content}
+        url={clip.url}
+        start={clip.start}
+        end={clip.end}
         restricted={!watched}
         onEnded={onVideoWatched}
       />

@@ -265,7 +265,16 @@
   },
   "video": {
     "watched": "Đã xem video.",
-    "watchAll": "Hãy xem hết video để tiếp tục. Không thể tua nhanh."
+    "watchAll": "Hãy xem hết video để tiếp tục. Không thể tua nhanh.",
+    "clipTitle": "Đoạn video",
+    "clipHint": "(không bắt buộc, để trống để phát toàn bộ video)",
+    "clipStart": "Thời gian bắt đầu",
+    "clipEnd": "Thời gian kết thúc",
+    "clipPlaceholder": "VD: 1:30 hoặc 90",
+    "clipError_invalid": "Nhập thời gian dạng giây, mm:ss hoặc h:mm:ss.",
+    "clipError_negative": "Thời gian không được âm.",
+    "clipError_endBeforeStart": "Thời gian kết thúc phải sau thời gian bắt đầu.",
+    "clipNotSaved": "Chưa được lưu. Hãy sửa lỗi để thay đổi đoạn video."
   },
   "assignedPopup": {
     "titleOne": "Bạn đã được giao nội dung đào tạo mới",

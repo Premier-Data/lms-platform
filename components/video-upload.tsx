@@ -16,12 +16,17 @@ type VideoUploadProps = {
   /** Hide the built-in native-video preview (e.g. when the caller renders its
    *  own player that supports YouTube). */
   hidePreview?: boolean;
+  /** optional clip window (seconds) applied to the preview */
+  start?: number | null;
+  end?: number | null;
 };
 
 export function VideoUpload({
   value,
   onChange,
   hidePreview = false,
+  start = null,
+  end = null,
 }: VideoUploadProps) {
   const fileInputRef =
     useRef<HTMLInputElement>(null);
@@ -129,6 +134,16 @@ export function VideoUpload({
       }
     }
   }
+
+  // YouTube embed params / media fragment for the optional clip window.
+  const clipParams = new URLSearchParams();
+  if (start !== null) clipParams.set("start", String(start));
+  if (end !== null) clipParams.set("end", String(end));
+  const clipQuery = clipParams.size ? `?${clipParams.toString()}` : "";
+  const clipFragment =
+    start !== null || end !== null
+      ? `#t=${start ?? 0}${end !== null ? `,${end}` : ""}`
+      : "";
 
   function handleRemove() {
     onChange("");
@@ -245,7 +260,7 @@ export function VideoUpload({
 
             {parseYouTubeId(value) ? (
               <iframe
-                src={`https://www.youtube.com/embed/${parseYouTubeId(value)}`}
+                src={`https://www.youtube.com/embed/${parseYouTubeId(value)}${clipQuery}`}
                 title="Video preview"
                 allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
@@ -253,7 +268,7 @@ export function VideoUpload({
               />
             ) : (
               <video
-                src={value}
+                src={`${value}${clipFragment}`}
                 controls
                 className="aspect-video w-full rounded-lg bg-black"
                 onError={() =>

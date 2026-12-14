@@ -5,6 +5,7 @@ import { CheckCircle2, Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { parseYouTubeId } from "@/lib/coding-drill";
 import { loadYouTubeApi } from "@/components/drill-video";
+import { clampToClip, endOfClipAction, hasReachedClipEnd } from "@/lib/video-clip";
 
 type Props = {
   url: string;
@@ -16,6 +17,9 @@ type Props = {
    * Defaults to true.
    */
   restricted?: boolean;
+  /** optional clip window in seconds; null/undefined = whole video */
+  start?: number | null;
+  end?: number | null;
   className?: string;
 };
 
@@ -36,6 +40,8 @@ export function RestrictedVideo({
   url,
   onEnded,
   restricted = true,
+  start = null,
+  end = null,
   className,
 }: Props) {
   const tr = useTranslations("video");
@@ -60,12 +66,16 @@ export function RestrictedVideo({
           <YouTubeRestricted
             ytId={ytId}
             restricted={restricted}
+            start={start}
+            end={end}
             onEnded={handleEnded}
           />
         ) : (
           <NativeRestricted
             url={url}
             restricted={restricted}
+            start={start}
+            end={end}
             onEnded={handleEnded}
           />
         )}
@@ -97,29 +107,66 @@ export function RestrictedVideo({
 function NativeRestricted({
   url,
   restricted,
+  start,
+  end,
   onEnded,
 }: {
   url: string;
   restricted: boolean;
+  start: number | null;
+  end: number | null;
   onEnded: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   // Furthest point legitimately reached (seconds).
-  const maxRef = useRef(0);
+  const maxRef = useRef(start ?? 0);
 
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    let endFired = false;
+    const hasClip = start !== null || end !== null;
+
+    const onLoaded = () => {
+      if (start !== null && v.currentTime < start) v.currentTime = start;
+    };
+    if (v.readyState >= 1) onLoaded();
 
     const onTimeUpdate = () => {
+      if (hasClip && hasReachedClipEnd(v.currentTime, end)) {
+        if (!v.paused) v.pause();
+        if (!endFired) {
+          endFired = true;
+          onEnded();
+        }
+        return;
+      }
       if (!restricted) return;
       if (!v.seeking && v.currentTime - maxRef.current <= SKIP_TOLERANCE) {
         maxRef.current = Math.max(maxRef.current, v.currentTime);
       }
     };
     const onSeeking = () => {
+      if (hasClip) {
+        const back = clampToClip(v.currentTime, {
+          start,
+          end,
+          restricted,
+          max: maxRef.current,
+          tolerance: 0.25,
+        });
+        if (back !== null) v.currentTime = back;
+        return;
+      }
       if (restricted && v.currentTime > maxRef.current + 0.25) {
         v.currentTime = maxRef.current;
+      }
+    };
+    const onPlayEv = () => {
+      // Replaying after the clip finished starts from the clip start again.
+      if (hasClip && hasReachedClipEnd(v.currentTime, end)) {
+        v.currentTime = start ?? 0;
+        endFired = false;
       }
     };
     const onRate = () => {
@@ -127,17 +174,21 @@ function NativeRestricted({
     };
     const ended = () => onEnded();
 
+    v.addEventListener("loadedmetadata", onLoaded);
+    v.addEventListener("play", onPlayEv);
     v.addEventListener("timeupdate", onTimeUpdate);
     v.addEventListener("seeking", onSeeking);
     v.addEventListener("ratechange", onRate);
     v.addEventListener("ended", ended);
     return () => {
+      v.removeEventListener("loadedmetadata", onLoaded);
+      v.removeEventListener("play", onPlayEv);
       v.removeEventListener("timeupdate", onTimeUpdate);
       v.removeEventListener("seeking", onSeeking);
       v.removeEventListener("ratechange", onRate);
       v.removeEventListener("ended", ended);
     };
-  }, [restricted, onEnded]);
+  }, [restricted, onEnded, start, end]);
 
   return (
     <video
@@ -155,10 +206,14 @@ function NativeRestricted({
 function YouTubeRestricted({
   ytId,
   restricted,
+  start,
+  end,
   onEnded,
 }: {
   ytId: string;
   restricted: boolean;
+  start: number | null;
+  end: number | null;
   onEnded: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -172,7 +227,9 @@ function YouTubeRestricted({
     let timer: ReturnType<typeof setInterval> | null = null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let player: any = null;
-    let max = 0;
+    let max = start ?? 0;
+    let endFired = false;
+    let atEnd = false;
     const mediaId = `yt-${ytId}-${Math.random().toString(36).slice(2)}`;
 
     loadYouTubeApi().then(() => {
@@ -192,10 +249,17 @@ function YouTubeRestricted({
           modestbranding: 1,
           playsinline: 1,
           disablekb: 1, // no keyboard seeking
+          // YouTube clip window (whole seconds).
+          ...(start !== null ? { start: Math.floor(start) } : {}),
+          ...(end !== null ? { end: Math.ceil(end) } : {}),
         },
         events: {
           onStateChange: (e: { data: number }) => {
-            if (e.data === 0) onEnded(); // ENDED
+            if (e.data === 0) {
+              endFired = true;
+              atEnd = true;
+              onEnded(); // ENDED
+            }
             // Tell the time tracker whether this video is playing (1 = playing).
             window.dispatchEvent(
               new CustomEvent("lms-media", {
@@ -209,14 +273,50 @@ function YouTubeRestricted({
       // YouTube has no "seeking" event, so poll the playhead and pull the
       // viewer back if they jump ahead or change the speed.
       timer = setInterval(() => {
-        if (!player?.getCurrentTime || !restrictedRef.current) return;
+        if (!player?.getCurrentTime) return;
+        // Without a clip, an unrestricted player is left alone.
+        if (!restrictedRef.current && start === null && end === null) return;
         const t = player.getCurrentTime() as number;
-        if (t - max > SKIP_TOLERANCE) {
-          player.seekTo(max, true);
-        } else if (t > max) {
-          max = t;
+        const action = endOfClipAction({
+          currentTime: t,
+          end,
+          atEnd,
+          playing: player.getPlayerState?.() === 1,
+        });
+        if (action === "pause") {
+          player.pauseVideo?.();
+          atEnd = true;
+          if (!endFired) {
+            endFired = true;
+            onEnded();
+          }
+        } else if (action === "restart") {
+          // Play pressed after the clip finished: start the clip again.
+          atEnd = false;
+          endFired = false;
+          player.seekTo(start ?? 0, true);
+        } else if (atEnd) {
+          // Paused at the end: leave it until the learner presses play.
+        } else {
+          const back = clampToClip(t, {
+            start,
+            end,
+            restricted: restrictedRef.current,
+            max,
+            tolerance: SKIP_TOLERANCE,
+          });
+          if (back !== null) {
+            player.seekTo(back, true);
+          } else if (t > max) {
+            max = t;
+          }
         }
-        if (player.getPlaybackRate?.() !== 1) player.setPlaybackRate?.(1);
+        if (
+          restrictedRef.current &&
+          player.getPlaybackRate?.() !== 1
+        ) {
+          player.setPlaybackRate?.(1);
+        }
       }, 500);
     });
 
@@ -234,7 +334,7 @@ function YouTubeRestricted({
         // ignore
       }
     };
-  }, [ytId, onEnded]);
+  }, [ytId, onEnded, start, end]);
 
   return (
     <div

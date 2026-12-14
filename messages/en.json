@@ -265,7 +265,16 @@
   },
   "video": {
     "watched": "Video watched.",
-    "watchAll": "Watch the whole video to continue. Skipping ahead is disabled."
+    "watchAll": "Watch the whole video to continue. Skipping ahead is disabled.",
+    "clipTitle": "Clip",
+    "clipHint": "(optional, leave empty to play the whole video)",
+    "clipStart": "Start time",
+    "clipEnd": "End time",
+    "clipPlaceholder": "e.g. 1:30 or 90",
+    "clipError_invalid": "Enter a time as seconds, mm:ss or h:mm:ss.",
+    "clipError_negative": "Times cannot be negative.",
+    "clipError_endBeforeStart": "End time must be after the start time.",
+    "clipNotSaved": "Not saved. Fix this to change the clip."
   },
   "assignedPopup": {
     "titleOne": "You've been assigned new training",

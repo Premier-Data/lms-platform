@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { QuestionBlockPlayer } from "@/components/question-block-player";
+import { RestrictedVideo } from "@/components/restricted-video";
+import { parseVideoBlock } from "@/lib/video-clip";
 import {
   Monitor,
   Smartphone,
@@ -371,14 +373,15 @@ function PreviewBlock({
   if (block.block_type === "video") {
     if (!block.content) return null;
 
+    const clip = parseVideoBlock(block.content);
     return (
-      <div className="aspect-video overflow-hidden rounded-xl bg-slate-900">
-        <video
-          src={block.content}
-          controls
-          className="h-full w-full"
-        />
-      </div>
+      <RestrictedVideo
+        key={block.content}
+        url={clip.url}
+        start={clip.start}
+        end={clip.end}
+        restricted={false}
+      />
     );
   }
 

@@ -26,6 +26,8 @@ import { AutosaveStatus } from "@/components/autosave-status";
 import { ImageUpload } from "@/components/image-upload";
 import { LessonPreview } from "@/components/lesson-preview";
 import { VideoUpload } from "@/components/video-upload";
+import { VideoClipFields } from "@/components/video-clip-fields";
+import { parseVideoBlock, serializeVideoBlock } from "@/lib/video-clip";
 import { CodingDrillEditor } from "@/components/coding-drill-editor";
 import { QuestionBlockEditor } from "@/components/question-block-editor";
 import { QuestionImportButton } from "@/components/question-import-button";
@@ -797,17 +799,40 @@ export function LessonEditorForm({
                                 />
                               )}
 
-                              {block.block_type === "video" && (
-                                <VideoUpload
-                                  value={block.content || ""}
-                                  onChange={(url) =>
-                                    updateBlock(
-                                      block.id,
-                                      url
-                                    )
-                                  }
-                                />
-                              )}
+                              {block.block_type === "video" && (() => {
+                                const video = parseVideoBlock(block.content);
+                                return (
+                                  <div className="space-y-4">
+                                    <VideoUpload
+                                      value={video.url}
+                                      start={video.start}
+                                      end={video.end}
+                                      onChange={(url) =>
+                                        updateBlock(
+                                          block.id,
+                                          serializeVideoBlock({ ...video, url })
+                                        )
+                                      }
+                                    />
+                                    <VideoClipFields
+                                      key={`${block.id}:${video.url ? "url" : "empty"}`}
+                                      start={video.start}
+                                      end={video.end}
+                                      disabled={!video.url}
+                                      onChange={(start, end) =>
+                                        updateBlock(
+                                          block.id,
+                                          serializeVideoBlock({
+                                            url: video.url,
+                                            start,
+                                            end,
+                                          })
+                                        )
+                                      }
+                                    />
+                                  </div>
+                                );
+                              })()}
 
                               {block.block_type === "coding_drill" && (
                                 <CodingDrillEditor
