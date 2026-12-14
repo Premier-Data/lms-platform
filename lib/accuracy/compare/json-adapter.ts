@@ -1,7 +1,7 @@
 // @@COPY-HEADER-BEGIN
 // Verbatim copy of reporting-dashboard/reporting-ui/lib/comparison/json-adapter.ts
 // Source path: C:\Users\AndyDin\reporting-dashboard\reporting-ui\lib\comparison\json-adapter.ts
-// Source SHA-256 (at copy time): f1dc5a183ac7899a7e97e3cf62317715077da694a63042d899db1d2d1b790a5d
+// Source SHA-256 (at copy time): 369b3e82e6a965d4d59a1c43d29af850bf416834bdf39473325f4686ea77560d
 // Edits: none
 // Do not modify by hand. lib/accuracy/compare/drift.test.ts compares this file with the source.
 // @@COPY-HEADER-END
@@ -278,7 +278,7 @@ export function jsonEventsToInstances(
       : defaultMapStatName(ev.statTypeName, ev.statTypeCode);
     const category = opts.mapCategory
       ? opts.mapCategory(ev, stat)
-      : defaultMapCategory(ev.statTypeCode, stat);
+      : defaultMapCategory(resolveKeeperSaveCode(ev.statTypeCode, ev.statTypeName), stat);
 
     // No per-stat time shift is applied here. (A previous −6s throw-in shift
     // was removed: it was introduced for a JSON-analyst-vs-XML-master case, but
@@ -448,6 +448,25 @@ function deCamel(code: string): string {
     .trim();
 }
 
+// Some masters code every keeper event as statTypeCode "Save" and carry the
+// real type only in statTypeName. For code "Save" ONLY (case-insensitive),
+// read the name: Claimed / Keeper Throw Successful / Goal Kick Successful
+// resolve to their own codes; "Save" or anything else stays "Save". No other
+// code is ever re-read from its name.
+const KEEPER_SAVE_NAME_CODES: Record<string, string> = {
+  claimed: "Claimed",
+  "keeper throw successful": "KeeperThrowSuccessful",
+  "goal kick successful": "GoalKickSuccessful",
+};
+export function resolveKeeperSaveCode(
+  statTypeCode: string | undefined | null,
+  statTypeName?: string | null
+): string | undefined {
+  if (statTypeCode == null) return undefined;
+  if (statTypeCode.trim().toLowerCase() !== "save") return statTypeCode;
+  const key = (statTypeName ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  return KEEPER_SAVE_NAME_CODES[key] ?? statTypeCode;
+}
 /**
  * Default stat mapper. Prefers `statTypeCode` (the reliable detail) over the
  * coarse `statTypeName`. Falls back to a de-camel-cased code, then the name.
@@ -456,6 +475,7 @@ export function defaultMapStatName(
   statTypeName: string,
   statTypeCode?: string
 ): string {
+  statTypeCode = resolveKeeperSaveCode(statTypeCode, statTypeName);
   if (statTypeCode) {
     const entry = STAT_CODE_MAP[statTypeCode.toLowerCase()];
     if (entry) return entry.stat;

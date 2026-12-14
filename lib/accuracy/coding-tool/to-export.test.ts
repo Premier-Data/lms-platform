@@ -1,4 +1,4 @@
-﻿import { readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { gradeJsonPair } from "../compare/grade";
@@ -9,7 +9,8 @@ import type { ApiSession } from "./types";
 
 const FIX = join(__dirname, "..", "compare", "__fixtures__");
 const read = (f: string) => readFileSync(join(FIX, f), "utf8").replace(/^\uFEFF/, "");
-const exportText = read("pd-815-32797-export.json");
+// The old coding-tool export codes blocked shots ShotBlocked; Coder masters follow the Teamtrack JSON (ShotOffTarget).
+const exportText = read("pd-815-32797-export.json").replace(/"statTypeCode": "ShotBlocked"/g, '"statTypeCode": "ShotOffTarget"');
 const fixture = (): ApiSession => JSON.parse(read("pd-815-32797-api-session.json"));
 
 function convert(s: ApiSession) {

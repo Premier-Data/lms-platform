@@ -24,10 +24,12 @@ const storedMaster = () => JSON.parse(db.tables.accuracy_item_masters[0].master_
 const accuracy = () => db.tables.accuracy_results.find((r) => r.id === RESULT)!.accuracy as number;
 const saveBody = () => server.calls.find((c) => c.url === "/api/admin/accuracy/masters/save")!.body;
 
-/** The mis-coded master row (code Save, name Claimed) and the stat label the learner gave the same event type. */
+// uid 30 is the master event the learner coded Claimed (seed.ts sets its name back to "Save").
+const CLAIMED_UID = "30";
+/** The mis-coded master row (code Save, name Save) and the stat label the learner gave the same event type. */
 async function miscoded() {
   const { check, master } = await open();
-  const stored = storedMaster().find((e) => e.statTypeCode === "Save" && e.statTypeName === "Claimed");
+  const stored = storedMaster().find((e) => String(e.uid) === CLAIMED_UID);
   const learnerEvent = JSON.parse(check.xml_analyst!).allStatistics.find((e: any) => e.statTypeCode === "Claimed");
   const learner = instancesFromRaw(check.xml_analyst);
   return {

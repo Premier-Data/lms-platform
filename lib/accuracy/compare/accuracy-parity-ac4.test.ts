@@ -63,12 +63,12 @@ describe("AC4 parity", () => {
     return compareLists(instancesFromRaw(check.xml_master), instancesFromRaw(check.xml_analyst));
   }
 
-  it("with the Offensive scope the page path and gradeAttempt both give 9 checked, 5 exact, 3 wrong stat, 1 missed, 1 extra", async () => {
+  it("with the Offensive scope the page path and gradeAttempt both give 10 checked, 9 exact, 0 wrong stat, 1 missed, 0 extra", async () => {
     const page = await pagePath(teamtrack, OFFENSIVE);
     const server = gradeAttempt({ masterJson: teamtrack, learnerJson: learner, tolerance: 3, masterFileName: null, sportKey: "soccer", statCodes: OFFENSIVE })!;
     for (const s of [page.summary, server.result.summary]) {
-      expect(s).toMatchObject({ masterTotal: 9, exact: 5, wrongStat: 3, wrongPlayer: 0, wrongTeam: 0, missed: 1, extra: 1 });
-      expect(s.accuracy).toBeCloseTo(5 / 9, 5);
+      expect(s).toMatchObject({ masterTotal: 10, exact: 9, wrongStat: 0, wrongPlayer: 0, wrongTeam: 0, missed: 1, extra: 0 });
+      expect(s.accuracy).toBeCloseTo(0.9, 5);
     }
     // The page path and the server give the same rows.
     expect(statuses(page)).toEqual(statuses(server.result));

@@ -7,7 +7,12 @@ import { gradeAttempt } from "../grade-attempt";
 import { adminClient, makeDb, rlsPolicies, sessionClient, type FakeDb, type Row } from "./fake-supabase";
 
 const FIX = join(process.cwd(), "lib/accuracy/compare/__fixtures__");
-export const masterText = readFileSync(join(FIX, "pd-834-35379-Teamtrack_session.json"), "utf8");
+// The fixture master names its Save-coded keeper events Claimed / Keeper Throw Successful / Goal Kick Successful, and
+// the grader now reads those names. The tests here need master rows that disagree with the learner (wrong_stat), so the
+// names are set back to "Save": a master that really coded those events as saves.
+const teamtrackMaster = JSON.parse(readFileSync(join(FIX, "pd-834-35379-Teamtrack_session.json"), "utf8"));
+for (const e of teamtrackMaster.allStatistics) if (e.statTypeCode === "Save") e.statTypeName = "Save";
+export const masterText = JSON.stringify(teamtrackMaster);
 export const learnerText = readFileSync(join(FIX, "pd-834-35379-Training.json"), "utf8");
 export const OFFENSIVE = ["Goal", "Claimed", "KeeperThrowSuccessful", "ShotSaved", "Save", "Punch", "GoalKickSuccessful", "ShotOffTarget", "Rebound"];
 

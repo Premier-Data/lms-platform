@@ -23,15 +23,15 @@ describe("gradeAttempt", () => {
     const direct = gradeJsonPair(master, learner, { tolerance: 3, masterFileName: "m.json", sport: "soccer", statCodeScope: OFFENSIVE })!;
     expect(g.result.summary).toEqual(direct.summary);
     expect(g.columns).toMatchObject({
-      master_total: 9,
-      exact: 5,
-      wrong_stat: 3,
+      master_total: 10,
+      exact: 9,
+      wrong_stat: 0,
       wrong_player: 0,
       wrong_team: 0,
       missed: 1,
-      extra: 1,
+      extra: 0,
     });
-    expect(g.columns.accuracy).toBeCloseTo(5 / 9, 5);
+    expect(g.columns.accuracy).toBeCloseTo(0.9, 5);
     expect(g.columns.category_breakdown).toEqual(direct.byCategory);
     expect(g.columns.team_breakdown).toEqual(direct.byTeam);
     expect(Object.keys(g.columns).sort()).toEqual(

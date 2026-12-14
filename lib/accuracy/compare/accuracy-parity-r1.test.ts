@@ -51,10 +51,16 @@ describe("accuracy parity: R1 PD Goals AFC v SC", () => {
     expect(lms.summary).toEqual(dash.summary);
   });
 
-  it("reproduces the user's LMS card: 9 checked, 5 exact, 3 wrong stat, 1 missed, 1 extra", () => {
+  it("grades the Save-coded keeper events by name: 10 checked, 9 exact, 0 wrong stat, 1 missed, 0 extra (was 9/5/3/1/1, 55.6%)", () => {
     const s = gradeJsonPair(teamtrack, learner, { sport: "soccer", statCodeScope: OFFENSIVE })!.summary;
+    expect(s).toMatchObject({ masterTotal: 10, exact: 9, wrongStat: 0, wrongPlayer: 0, wrongTeam: 0, missed: 1, extra: 0 });
+    expect(s.accuracy).toBeCloseTo(0.9, 5);
+  });
+  it("a master that really codes those events as Save (name Save) still gives the old 9 checked, 5 exact, 3 wrong stat", () => {
+    const parsed = JSON.parse(teamtrack) as { allStatistics: { statTypeCode: string; statTypeName: string }[] };
+    for (const e of parsed.allStatistics) if (e.statTypeCode === "Save") e.statTypeName = "Save";
+    const s = gradeJsonPair(JSON.stringify(parsed), learner, { sport: "soccer", statCodeScope: OFFENSIVE })!.summary;
     expect(s).toMatchObject({ masterTotal: 9, exact: 5, wrongStat: 3, wrongPlayer: 0, wrongTeam: 0, missed: 1, extra: 1 });
-    expect(s.accuracy).toBeCloseTo(5 / 9, 5);
   });
 
   it("cause: the TeamTrack master codes Claims, Keeper Throw and Goal Kick events as Save", () => {
