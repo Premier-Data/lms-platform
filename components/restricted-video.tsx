@@ -295,9 +295,13 @@ function YouTubeRestricted({
           atEnd = false;
           endFired = false;
           player.seekTo(start ?? 0, true);
-        } else if (atEnd) {
+        } else if (atEnd && action === null) {
           // Paused at the end: leave it until the learner presses play.
         } else {
+          // Also reached for "rearm": playing again inside/outside the
+          // window after the end, so the window is enforced once more.
+          // endFired stays true so completion does not fire a second time.
+          atEnd = false;
           const back = clampToClip(t, {
             start,
             end,

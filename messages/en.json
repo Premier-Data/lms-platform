@@ -274,7 +274,8 @@
     "clipError_invalid": "Enter a time as seconds, mm:ss or h:mm:ss.",
     "clipError_negative": "Times cannot be negative.",
     "clipError_endBeforeStart": "End time must be after the start time.",
-    "clipNotSaved": "Not saved. Fix this to change the clip."
+    "clipNotSaved": "Not saved. Fix this to change the clip.",
+    "clipUnsupported": "Clipping works for YouTube and uploaded or direct video files only."
   },
   "assignedPopup": {
     "titleOne": "You've been assigned new training",

@@ -274,7 +274,8 @@
     "clipError_invalid": "Nhập thời gian dạng giây, mm:ss hoặc h:mm:ss.",
     "clipError_negative": "Thời gian không được âm.",
     "clipError_endBeforeStart": "Thời gian kết thúc phải sau thời gian bắt đầu.",
-    "clipNotSaved": "Chưa được lưu. Hãy sửa lỗi để thay đổi đoạn video."
+    "clipNotSaved": "Chưa được lưu. Hãy sửa lỗi để thay đổi đoạn video.",
+    "clipUnsupported": "Chỉ có thể cắt đoạn với video YouTube và tệp video đã tải lên hoặc liên kết trực tiếp."
   },
   "assignedPopup": {
     "titleOne": "Bạn đã được giao nội dung đào tạo mới",

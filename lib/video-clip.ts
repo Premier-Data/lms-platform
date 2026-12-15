@@ -8,6 +8,8 @@
  * column already holds arbitrary strings.
  */
 
+import { parseYouTubeId } from "@/lib/coding-drill";
+
 export type VideoBlockData = {
   url: string;
   /** clip start in whole seconds, null = from the beginning */
@@ -149,14 +151,32 @@ export function clampToClip(
  * What the YouTube poll should do at the clip end. `atEnd` is true once the
  * clip has already finished (paused or ended) and not been restarted.
  * "restart" = the learner pressed play after the end: go back to the start.
+ * "rearm" = the learner scrubbed back below the end and is playing: clear
+ * `atEnd` and enforce the clip window again (without firing completion twice).
  */
 export function endOfClipAction(opts: {
   currentTime: number;
   end: number | null;
   atEnd: boolean;
   playing: boolean;
-}): "pause" | "restart" | null {
-  if (!hasReachedClipEnd(opts.currentTime, opts.end)) return null;
+}): "pause" | "restart" | "rearm" | null {
+  if (!hasReachedClipEnd(opts.currentTime, opts.end)) {
+    return opts.atEnd && opts.playing ? "rearm" : null;
+  }
   if (!opts.atEnd) return "pause";
   return opts.playing ? "restart" : null;
+}
+
+const DIRECT_VIDEO_EXT = /\.(mp4|m4v|webm|ogv|ogg|mov)$/i;
+
+/** True for URLs the player can clip: YouTube links and direct video files. */
+export function isClippableVideoUrl(url: string): boolean {
+  const raw = url.trim();
+  if (!raw) return false;
+  if (parseYouTubeId(raw)) return true;
+  try {
+    return DIRECT_VIDEO_EXT.test(new URL(raw).pathname);
+  } catch {
+    return DIRECT_VIDEO_EXT.test(raw.split(/[?#]/)[0]);
+  }
 }

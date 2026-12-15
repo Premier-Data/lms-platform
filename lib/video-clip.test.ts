@@ -7,6 +7,7 @@ import {
   formatClipTime,
   hasReachedClipEnd,
   endOfClipAction,
+  isClippableVideoUrl,
   parseClipTime,
   parseVideoBlock,
   serializeVideoBlock,
@@ -160,7 +161,31 @@ describe("endOfClipAction", () => {
   it("stays put while paused at the end", () => {
     expect(endOfClipAction({ ...base, currentTime: 95, atEnd: true, playing: false })).toBeNull();
   });
+  it("re-arms when the learner scrubs back below the end and plays", () => {
+    expect(endOfClipAction({ ...base, currentTime: 10, atEnd: true })).toBe("rearm");
+    expect(endOfClipAction({ ...base, currentTime: 0, atEnd: true })).toBe("rearm");
+  });
+  it("does not re-arm while paused after scrubbing back", () => {
+    expect(endOfClipAction({ ...base, currentTime: 10, atEnd: true, playing: false })).toBeNull();
+  });
+  it("does not re-arm when the clip has not ended", () => {
+    expect(endOfClipAction({ ...base, currentTime: 10, atEnd: false })).toBeNull();
+  });
   it("never acts without an end time", () => {
     expect(endOfClipAction({ ...base, end: null, currentTime: 500 })).toBeNull();
+  });
+});
+
+describe("isClippableVideoUrl", () => {
+  it("accepts YouTube links and direct video files", () => {
+    expect(isClippableVideoUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(true);
+    expect(isClippableVideoUrl("https://youtu.be/dQw4w9WgXcQ")).toBe(true);
+    expect(isClippableVideoUrl("https://cdn.example.com/lesson-videos/a.MP4")).toBe(true);
+    expect(isClippableVideoUrl("https://cdn.example.com/a.webm?x=1")).toBe(true);
+  });
+  it("rejects other embeds and empty input", () => {
+    expect(isClippableVideoUrl("https://vimeo.com/123456")).toBe(false);
+    expect(isClippableVideoUrl("https://example.com/page")).toBe(false);
+    expect(isClippableVideoUrl("")).toBe(false);
   });
 });

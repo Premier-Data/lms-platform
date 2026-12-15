@@ -27,7 +27,11 @@ import { ImageUpload } from "@/components/image-upload";
 import { LessonPreview } from "@/components/lesson-preview";
 import { VideoUpload } from "@/components/video-upload";
 import { VideoClipFields } from "@/components/video-clip-fields";
-import { parseVideoBlock, serializeVideoBlock } from "@/lib/video-clip";
+import {
+  isClippableVideoUrl,
+  parseVideoBlock,
+  serializeVideoBlock,
+} from "@/lib/video-clip";
 import { CodingDrillEditor } from "@/components/coding-drill-editor";
 import { QuestionBlockEditor } from "@/components/question-block-editor";
 import { QuestionImportButton } from "@/components/question-import-button";
@@ -819,6 +823,10 @@ export function LessonEditorForm({
                                       start={video.start}
                                       end={video.end}
                                       disabled={!video.url}
+                                      unsupported={
+                                        !!video.url &&
+                                        !isClippableVideoUrl(video.url)
+                                      }
                                       onChange={(start, end) =>
                                         updateBlock(
                                           block.id,
