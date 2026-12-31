@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { splitEntries } from "@/lib/accuracy/path-assembly";
+import { syncPathAssignments } from "@/lib/path-course-sync";
 
 async function verifyAdmin() {
   const supabase = await createClient();
@@ -298,6 +299,8 @@ export async function PUT(request: Request) {
   // idempotent and run first (a failure leaves the path unchanged), then the
   // course list, then metadata, and removed steps are deleted last.
   let writeError: string | null = null;
+  const coursesChanged =
+    (prepared !== null && "split" in prepared) || Array.isArray(course_ids);
   if (prepared && "split" in prepared) {
     writeError = await writeSteps(admin, id, prepared.split.steps, []);
     if (!writeError) {
@@ -320,6 +323,20 @@ export async function PUT(request: Request) {
   }
   if (writeError) {
     return NextResponse.json({ error: writeError }, { status: 500 });
+  }
+
+  // Learners already on this path only reach a course through their own
+  // course_assignments row, so give them rows for any course they lack.
+  // Runs on every course save (idempotent), so a failed attempt is repaired by
+  // saving again.
+  if (coursesChanged) {
+    const sync = await syncPathAssignments(admin, id);
+    if (sync.error) {
+      return NextResponse.json(
+        { error: `Path saved, but updating assigned learners failed: ${sync.error}. Save again to retry.` },
+        { status: 500 }
+      );
+    }
   }
 
   return NextResponse.json({ success: true });

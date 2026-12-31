@@ -1,6 +1,8 @@
 import { getTranslations, getLocale } from "next-intl/server";
 import { fetchCourseTitleMap, tx } from "@/lib/translations";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { syncUserPathAssignments } from "@/lib/path-course-sync";
 import { loadLearnerPaths } from "@/lib/accuracy/load-learner-paths";
 import { nextCourseIds, stepCounts } from "@/lib/accuracy/learner-paths";
 import {
@@ -33,6 +35,7 @@ export default async function DashboardPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (user) await syncUserPathAssignments(createAdminClient(), user.id);
 
   const { data: assignments } = await supabase
     .from("course_assignments")

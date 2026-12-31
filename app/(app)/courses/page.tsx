@@ -2,6 +2,8 @@ import Link from "next/link";
 import { getTranslations, getLocale } from "next-intl/server";
 import { fetchCourseTitleMap, tx } from "@/lib/translations";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { syncUserPathAssignments } from "@/lib/path-course-sync";
 import { BookOpen, Calendar, Lock, CheckCircle2, Route } from "lucide-react";
 import { evaluateLearnerPath } from "@/lib/accuracy/learner-paths";
 import { whenLive } from "@/lib/accuracy/live-results";
@@ -59,6 +61,7 @@ export default async function CoursesPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (user) await syncUserPathAssignments(createAdminClient(), user.id);
 
   // Get all assignments with course data
   const { data: assignments } = await supabase
